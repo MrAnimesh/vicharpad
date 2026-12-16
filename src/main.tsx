@@ -7,6 +7,12 @@ import {
   EditorContent,
 } from "@tiptap/react";
 import Link from "@tiptap/extension-link";
+import {
+  CharacterSize,
+  InlineHeading,
+  selectedFontSize,
+  toggleInlineHeading,
+} from "./editor-formatting";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
@@ -23,6 +29,7 @@ import {
   Minimize2,
   MoreHorizontal,
   Pin,
+  PinOff,
   Archive,
   Trash2,
   Settings,
@@ -56,6 +63,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/inter/wght-italic.css";
 import {
   KEY,
+  FONT_SIZES,
   blank,
   empty,
   label,
@@ -76,6 +84,12 @@ import {
   type Template,
   type Doc,
 } from "./store";
+import "@fontsource/source-sans-3/400.css";
+import "@fontsource/source-sans-3/400-italic.css";
+import "@fontsource/source-sans-3/600.css";
+import "@fontsource/source-sans-3/600-italic.css";
+import "@fontsource/source-sans-3/700.css";
+import "@fontsource/source-sans-3/700-italic.css";
 import "./style.css";
 const TitledLink = Link.extend({
   addAttributes() {
@@ -183,6 +197,8 @@ function App() {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: false }),
+      CharacterSize,
+      InlineHeading,
       TitledLink.configure({
         openOnClick: false,
         isAllowedUri: (url) => safeHref(url),
@@ -284,7 +300,8 @@ function App() {
     selector: ({ editor: e }) => ({
       bold: e?.isActive("bold") || false,
       italic: e?.isActive("italic") || false,
-      heading: e?.isActive("heading", { level: 2 }) || false,
+      heading: e?.isActive("inlineHeading") || e?.isActive("heading") || false,
+      fontSize: selectedFontSize(e, ref.current.preferences.fontSize),
       bullet: e?.isActive("bulletList") || false,
       task: e?.isActive("taskList") || false,
       quote: e?.isActive("blockquote") || false,
@@ -292,6 +309,32 @@ function App() {
       link: e?.isActive("link") || false,
     }),
   });
+  function syncWritingSelection() {
+    if (!editor) return;
+    const selection = window.getSelection();
+    if (
+      !selection?.anchorNode ||
+      !selection.focusNode ||
+      !editor.view.dom.contains(selection.anchorNode) ||
+      !editor.view.dom.contains(selection.focusNode)
+    )
+      return;
+    const anchor = editor.view.posAtDOM(
+      selection.anchorNode,
+      selection.anchorOffset,
+    );
+    const head = editor.view.posAtDOM(
+      selection.focusNode,
+      selection.focusOffset,
+    );
+    const from = Math.min(anchor, head),
+      to = Math.max(anchor, head);
+    if (
+      editor.state.selection.from !== from ||
+      editor.state.selection.to !== to
+    )
+      editor.commands.setTextSelection({ from, to });
+  }
   function bulletAction() {
     if (!editor) return;
     if (editor.isActive("bulletList")) {
@@ -660,6 +703,11 @@ function App() {
   return (
     <div
       className={`app ${focus ? "is-focused" : ""} ${!sidebar ? "sidebar-hidden" : ""} ${mobileLibrary ? "mobile-library" : ""}`}
+      style={
+        {
+          "--editor-font-size": `${ws.preferences.fontSize}px`,
+        } as React.CSSProperties
+      }
     >
       <input
         ref={input}
@@ -735,19 +783,23 @@ function App() {
                 <button className="note-open" onClick={() => openNote(n.id)}>
                   <div>
                     <span>{label(n)}</span>
-                    {n.pinned && <Pin size={12} />}
                   </div>
                   <p>
                     {textOf(n.doc).trim().slice(0, 86) ||
                       "A little room for something new."}
                   </p>
-                  <time>
-                    {new Date(n.updatedAt).toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </time>
                 </button>
+                {!n.trashed && (
+                  <button
+                    className="note-pin"
+                    aria-label={`${n.pinned ? "Unpin" : "Pin"} note: ${label(n)}`}
+                    aria-pressed={n.pinned}
+                    title={n.pinned ? "Unpin note" : "Pin note"}
+                    onClick={() => patch(n, { pinned: !n.pinned })}
+                  >
+                    {n.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                  </button>
+                )}
                 <button
                   className="note-delete"
                   aria-label={`${n.trashed ? "Restore" : "Delete"} note: ${label(n)}`}
@@ -835,6 +887,15 @@ function App() {
               {focus ? <Minimize2 size={16} /> : <Expand size={16} />}
               <span>{focus ? "Exit focus" : "Focus"}</span>
             </button>
+            {note &&
+              !note.trashed &&
+              iconButton(
+                Pin,
+                note.pinned ? "Unpin current note" : "Pin current note",
+                () => patch(note, { pinned: !note.pinned }),
+                "",
+                note.pinned,
+              )}
             {note &&
               !note.trashed &&
               iconButton(
@@ -1067,7 +1128,7 @@ function App() {
                   ref={titleInput}
                   className="note-title"
                   aria-label="Note title"
-                  placeholder="Untitled thought"
+                  placeholder="Add a title…"
                   value={note?.title || ""}
                   onChange={(e) => changeNote({ title: e.target.value })}
                 />
@@ -1122,8 +1183,9 @@ function App() {
                   {iconButton(
                     Heading2,
                     "Heading",
-                    () =>
-                      editor?.chain().focus().toggleHeading({ level: 2 }).run(),
+                    () => {
+                      if (editor) toggleInlineHeading(editor);
+                    },
                     "",
                     formatting?.heading,
                   )}
@@ -1186,6 +1248,34 @@ function App() {
                   {iconButton(Redo2, "Redo", () =>
                     editor?.chain().focus().redo().run(),
                   )}
+                  <label className="font-size-control">
+                    Size
+                    <select
+                      aria-label="Writing font size"
+                      value={formatting?.fontSize ?? ws.preferences.fontSize}
+                      onPointerDown={syncWritingSelection}
+                      onFocus={syncWritingSelection}
+                      onChange={(e) => {
+                        if (!editor) return;
+                        syncWritingSelection();
+                        editor.commands.setMark("fontSize", {
+                          size: Number(e.target.value),
+                        });
+                        editor.view.focus();
+                      }}
+                    >
+                      {formatting?.fontSize === "mixed" && (
+                        <option value="mixed" disabled>
+                          Mixed
+                        </option>
+                      )}
+                      {FONT_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size} px
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <div className="shape-anchor">
                     <button
                       className={

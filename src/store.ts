@@ -23,9 +23,11 @@ export type Workspace = {
     theme: "dark" | "light" | "system";
     lastNote: string | null;
     wordCount: boolean;
+    fontSize: number;
   };
   revision: string;
 };
+export const FONT_SIZES = [16, 18, 20, 22, 24] as const;
 export const KEY = "luma.workspace.v1";
 export const blank = (): Doc => ({
   type: "doc",
@@ -34,7 +36,12 @@ export const blank = (): Doc => ({
 export const empty = (): Workspace => ({
   version: 1,
   notes: [],
-  preferences: { theme: "light", lastNote: null, wordCount: false },
+  preferences: {
+    theme: "light",
+    lastNote: null,
+    wordCount: false,
+    fontSize: 18,
+  },
   revision: crypto.randomUUID(),
 });
 export const textOf = (doc: Doc): string =>
@@ -161,6 +168,8 @@ const marks = new Set([
   "code",
   "link",
   "underline",
+  "fontSize",
+  "inlineHeading",
 ]);
 export function safeHref(href: unknown): boolean {
   return (
@@ -180,7 +189,12 @@ function validDoc(d: any, depth = 0): boolean {
       (Array.isArray(d.marks) &&
         d.marks.every(
           (m: any) =>
-            marks.has(m.type) && (m.type !== "link" || safeHref(m.attrs?.href)),
+            marks.has(m.type) &&
+            (m.type !== "link" || safeHref(m.attrs?.href)) &&
+            (m.type !== "fontSize" ||
+              (FONT_SIZES as readonly number[]).includes(m.attrs?.size)) &&
+            (m.type !== "inlineHeading" ||
+              [1, 2, 3, 4, 5, 6].includes(m.attrs?.level)),
         )))
   );
 }
@@ -199,6 +213,9 @@ export function parseWorkspace(raw: string): Workspace {
     )
   )
     throw new Error("This is not a supported Luma backup.");
+  if (w.preferences.fontSize === undefined) w.preferences.fontSize = 18;
+  if (!(FONT_SIZES as readonly number[]).includes(w.preferences.fontSize))
+    throw new Error("The backup contains an invalid font size.");
   const ids = new Set();
   for (const n of w.notes) {
     if (
@@ -262,7 +279,7 @@ export function markdown(d: Doc, level = 0): string {
   if (d.type === "text") {
     let s = d.text || "";
     for (const m of d.marks || []) {
-      if (m.type === "bold") s = `**${s}**`;
+      if (m.type === "bold" || m.type === "inlineHeading") s = `**${s}**`;
       if (m.type === "italic") s = `*${s}*`;
       if (m.type === "code") s = "`" + s + "`";
       if (m.type === "link") s = `[${s}](${m.attrs?.href})`;

@@ -361,3 +361,132 @@ test("external links have titles, URL previews, safe navigation and URL copying"
   await page.reload();
   await expect(link).toHaveAttribute("title", "https://example.com/guide");
 });
+
+test("writing size persists and visible pins organize compact note rows", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("textbox", { name: "Note title" })
+    .fill("A note to keep close");
+  await page
+    .getByRole("textbox", { name: "Note content" })
+    .fill(
+      "A long preview that should remain on a single line in the library, even when the note has plenty to say.",
+    );
+  await page.keyboard.press("ControlOrMeta+a");
+  await page
+    .getByRole("combobox", { name: "Writing font size" })
+    .selectOption("22");
+  await expect(page.locator('.tiptap [data-font-size="22"]')).toHaveCSS(
+    "font-size",
+    "22px",
+  );
+  await page
+    .getByRole("button", { name: "Pin current note", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Unpin current note", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Pinned/ }).click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await expect(page.locator(".note-card p")).toHaveCSS("white-space", "nowrap");
+  await expect(page.locator(".note-card time")).toHaveCount(0);
+  await page.waitForTimeout(550);
+  await page.reload();
+  await page.getByRole("textbox", { name: "Note content" }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Writing font size" }),
+  ).toHaveValue("22");
+  await expect(
+    page.getByRole("button", { name: "Unpin current note", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Pinned/ }).click();
+  await page.locator(".note-card").hover();
+  await page
+    .getByRole("button", {
+      name: "Unpin note: A note to keep close",
+      exact: true,
+    })
+    .click();
+  await expect(page.locator(".note-card")).toHaveCount(0);
+});
+
+test("font size changes only selected characters and future typing", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.fill("Alpha beta gamma");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await page
+    .getByRole("combobox", { name: "Writing font size" })
+    .selectOption("22");
+  await expect(body.locator('[data-font-size="22"]')).toHaveText("beta");
+  await expect(body).toHaveCSS("font-size", "18px");
+  await page.keyboard.press("ArrowRight");
+  await page
+    .getByRole("combobox", { name: "Writing font size" })
+    .selectOption("16");
+  await page.keyboard.type(" small");
+  await expect(body.locator('[data-font-size="16"]')).toHaveText(" small");
+  await expect(body.locator('[data-font-size="22"]')).toHaveText("beta");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(
+    page.getByRole("combobox", { name: "Writing font size" }),
+  ).toHaveValue("mixed");
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(body.locator('[data-font-size="22"]')).toHaveText("beta");
+  await expect(body.locator('[data-font-size="16"]')).toHaveText(" small");
+});
+
+test("heading can turn off mid-paragraph without changing earlier heading text", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.click();
+  await page
+    .getByRole("combobox", { name: "Writing font size" })
+    .selectOption("22");
+  const heading = page.getByRole("button", { name: "Heading", exact: true });
+  await heading.click();
+  await expect(heading).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("Heading words");
+  await heading.click();
+  await expect(heading).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    page.getByRole("combobox", { name: "Writing font size" }),
+  ).toHaveValue("22");
+  await page.keyboard.type(" ordinary words");
+  await expect(body.locator("p")).toHaveCount(1);
+  await expect(body.locator(".inline-heading")).toHaveText("Heading words");
+  await expect(body.locator('[data-font-size="22"]')).toContainText(
+    "ordinary words",
+  );
+  await expect(body.locator('[data-font-size="22"]')).toHaveCSS(
+    "font-size",
+    "22px",
+  );
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(body.locator(".inline-heading")).toHaveText("Heading words");
+  await expect(body).toContainText("ordinary words");
+});
+
+test("turning off an existing template heading preserves its text and starts normal typing", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grow an idea" }).click();
+  const section = page.getByRole("heading", { name: "The idea", exact: true });
+  await section.click();
+  await page.keyboard.press("End");
+  await page.getByRole("button", { name: "Heading", exact: true }).click();
+  await page.keyboard.type(" normal");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await expect(body.locator(".inline-heading").first()).toHaveText("The idea");
+  await expect(body.locator("p").first()).toContainText("normal");
+});

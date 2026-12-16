@@ -108,3 +108,39 @@ it("keeps nested bullet indentation in Markdown exports", () => {
   };
   expect(markdown(doc)).toBe("- Parent\n  - Child\n");
 });
+
+it("loads older workspaces with the default writing size", () => {
+  const old = JSON.parse(JSON.stringify(empty()));
+  delete old.preferences.fontSize;
+  expect(parseWorkspace(JSON.stringify(old)).preferences.fontSize).toBe(18);
+  old.preferences.fontSize = 200;
+  expect(() => parseWorkspace(JSON.stringify(old))).toThrow("font size");
+});
+
+it("round trips character formatting and rejects unsupported size values", () => {
+  const w = empty();
+  w.notes = [
+    makeNote("Mixed sizes", {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Heading",
+              marks: [
+                { type: "fontSize", attrs: { size: 22 } },
+                { type: "inlineHeading", attrs: { level: 2 } },
+              ],
+            },
+            { type: "text", text: " ordinary" },
+          ],
+        },
+      ],
+    }),
+  ];
+  expect(parseWorkspace(JSON.stringify(w))).toEqual(w);
+  w.notes[0].doc.content![0].content![0].marks![0].attrs!.size = 1000;
+  expect(() => parseWorkspace(JSON.stringify(w))).toThrow();
+});
