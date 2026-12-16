@@ -1,0 +1,363 @@
+import { test, expect } from "@playwright/test";
+test("capture, persist, extract and restore a thought", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("textbox", { name: "Note title" })
+    .fill("An idea worth keeping");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.fill("Build a tiny garden.");
+  await expect(
+    page.getByText("Saved on this device", { exact: true }).first(),
+  ).toBeVisible();
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue(
+    "An idea worth keeping",
+  );
+  await expect(body).toContainText("Build a tiny garden.");
+  await body.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Shape this thought" }).click();
+  await page.getByRole("button", { name: "Extract a linked note" }).click();
+  await expect(page.locator(".note-card")).toHaveCount(2);
+  await expect(body.locator("a")).toContainText("Build a tiny garden.");
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("button", { name: "Move to trash" }).click();
+  await page.getByRole("button", { name: "Trash", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("button", { name: "Restore note", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(0);
+});
+test("mobile capture and templates", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grow an idea" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Note content" }),
+  ).toContainText("Next three actions");
+  await expect(
+    page.getByRole("textbox", { name: "Note title" }),
+  ).toBeInViewport();
+  await expect(page.locator(".tiptap p").first()).toHaveAttribute(
+    "data-placeholder",
+    "What possibility would you like to explore?",
+  );
+  await page.getByRole("button", { name: "Toggle library" }).click();
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await page.getByRole("button", { name: "Back to writing" }).click();
+  await expect(page.locator(".sidebar")).not.toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});
+test("invalid stored data remains recoverable", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem("luma.workspace.v1", "broken-json"),
+  );
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("couldn’t be read");
+  await page.getByRole("textbox", { name: "Note title" }).fill("Unsaved");
+  await page.waitForTimeout(600);
+  expect(
+    await page.evaluate(() => localStorage.getItem("luma.workspace.v1")),
+  ).toBe("broken-json");
+});
+test("quota failure keeps content and offers backup", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    };
+  });
+  await page.getByRole("textbox", { name: "Note title" }).fill("Still here");
+  await expect(page.getByRole("alert")).toContainText("could not be saved");
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue(
+    "Still here",
+  );
+  await expect(
+    page.getByRole("button", { name: "Download backup" }),
+  ).toBeVisible();
+});
+
+test("backup export and import retain independent linked copies", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grow an idea" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export workspace" }).click();
+  const file = await downloaded;
+  const filePath = await file.path();
+  await page.locator("input[type=file]").setInputFiles(filePath!);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.locator(".note-card")).toHaveCount(2);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.locator(".note-card")).toHaveCount(2);
+});
+
+test("conflicting tab changes preserve local copies and subsequent edits", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Note title" }).fill("Local draft");
+  await page.evaluate(() => {
+    const incoming = {
+      version: 1,
+      revision: "external-revision",
+      preferences: { theme: "dark", lastNote: null, wordCount: false },
+      notes: [
+        {
+          id: "external",
+          title: "Other tab",
+          doc: { type: "doc", content: [{ type: "paragraph" }] },
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          pinned: false,
+          archived: false,
+          trashed: false,
+        },
+      ],
+    };
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "luma.workspace.v1",
+        newValue: JSON.stringify(incoming),
+      }),
+    );
+  });
+  await expect(page.getByRole("alert")).toContainText("Saving is paused");
+  await page.getByRole("button", { name: "Keep local copies & merge" }).click();
+  await page
+    .getByRole("textbox", { name: "Note title" })
+    .fill("Preserved local draft");
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(page.locator(".note-card")).toHaveCount(2);
+  await expect(
+    page.locator(".note-card").filter({ hasText: "Other tab" }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue(
+    "Preserved local draft",
+  );
+});
+
+test("search and edit a 500-note workspace", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const notes = Array.from({ length: 500 }, (_, i) => ({
+      id: String(i),
+      title: `Thought ${i}`,
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: `A short idea about project ${i}.` },
+            ],
+          },
+        ],
+      },
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      pinned: false,
+      archived: false,
+      trashed: false,
+    }));
+    localStorage.setItem(
+      "luma.workspace.v1",
+      JSON.stringify({
+        version: 1,
+        revision: "fixture",
+        preferences: { theme: "dark", lastNote: "499", wordCount: false },
+        notes,
+      }),
+    );
+  });
+  await page.reload();
+  await page.getByRole("textbox", { name: "Search notes" }).fill("Thought 499");
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await page
+    .getByRole("textbox", { name: "Note content" })
+    .fill("Still responsive with 500 notes.");
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(
+    page.getByRole("textbox", { name: "Note content" }),
+  ).toContainText("Still responsive with 500 notes.");
+});
+
+test("command palette supports keyboard search and returns focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Note title" }).focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByPlaceholder("Search notes and actions…");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("focus");
+  await expect(
+    page.getByRole("button", { name: "Focus mode", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox", { name: "Note title" })).toBeFocused();
+});
+
+test("individual delete preserves other notes and can be undone", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grow an idea" }).click();
+  await page.getByRole("button", { name: "New thought", exact: false }).click();
+  await page
+    .getByRole("textbox", { name: "Note title" })
+    .fill("Keep this note");
+  await page
+    .getByRole("button", { name: "Delete note: Idea → plan", exact: true })
+    .click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue(
+    "Keep this note",
+  );
+  await page
+    .locator(".toast")
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(page.locator(".note-card")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Delete current note", exact: true })
+    .click();
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue(
+    "Keep this note",
+  );
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "Trash", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "Restore note: Idea → plan", exact: true })
+    .click();
+  await expect(page.locator(".note-card")).toHaveCount(0);
+});
+
+test("formatting buttons update immediately and preserve the writing selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  const bold = page.getByRole("button", { name: "Bold", exact: true });
+  const italic = page.getByRole("button", { name: "Italic", exact: true });
+  const quote = page.getByRole("button", { name: "Quote", exact: true });
+  await body.click();
+  await bold.click();
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
+  await bold.click();
+  await expect(bold).toHaveAttribute("aria-pressed", "false");
+  await italic.click();
+  await expect(italic).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("A quiet thought");
+  await expect(body.locator("em")).toHaveText("A quiet thought");
+  await expect(body.locator("em")).toHaveCSS("font-style", "italic");
+  await italic.click();
+  await expect(italic).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("ControlOrMeta+a");
+  await bold.click();
+  await expect(body.locator("strong")).toHaveText("A quiet thought");
+  await bold.click();
+  await expect(body.locator("strong")).toHaveCount(0);
+  await quote.click();
+  await expect(quote).toHaveAttribute("aria-pressed", "true");
+  await expect(body.locator("blockquote")).toContainText("A quiet thought");
+  await quote.click();
+  await expect(quote).toHaveAttribute("aria-pressed", "false");
+  await expect(body.locator("blockquote")).toHaveCount(0);
+});
+
+test("repeated bullet clicks nest instead of removing the list", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  const bullet = page.getByRole("button", { name: "Bullet list", exact: true });
+  await body.click();
+  await bullet.click();
+  await page.keyboard.type("Parent");
+  await bullet.click();
+  await expect(body.locator("ul")).toHaveCount(1);
+  await expect(page.locator(".toast")).toContainText("parent");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Child");
+  await bullet.click();
+  await expect(body.locator("ul > li > ul > li")).toHaveText("Child");
+  await expect(bullet).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Outdent bullet" }).click();
+  await expect(body.locator(":scope > ul > li")).toHaveCount(2);
+  await expect(body.locator("ul ul")).toHaveCount(0);
+});
+
+test("external links have titles, URL previews, safe navigation and URL copying", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.fill("Read the guide");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page
+    .getByRole("button", { name: "Insert external link", exact: true })
+    .click();
+  await expect(page.getByLabel("Link title", { exact: true })).toHaveValue(
+    "Read the guide",
+  );
+  await page
+    .getByLabel("Website URL", { exact: true })
+    .fill("javascript:alert(1)");
+  await page.getByRole("button", { name: "Save link" }).click();
+  await expect(page.getByRole("alert")).toContainText("http");
+  await page
+    .getByLabel("Website URL", { exact: true })
+    .fill("example.com/guide");
+  await page.getByRole("button", { name: "Save link" }).click();
+  const link = body.getByRole("link", { name: "Read the guide" });
+  await expect(link).toHaveAttribute("href", "https://example.com/guide");
+  await expect(link).toHaveAttribute("title", "https://example.com/guide");
+  await expect(link).toHaveCSS("color", "rgb(36, 94, 199)");
+  await page.evaluate(() => {
+    (window as any).__opened = [];
+    window.open = ((...args: unknown[]) => {
+      (window as any).__opened.push(args);
+      return null;
+    }) as typeof window.open;
+  });
+  await link.click();
+  expect(await page.evaluate(() => (window as any).__opened[0])).toEqual([
+    "https://example.com/guide",
+    "_blank",
+    "noopener,noreferrer",
+  ]);
+  await body.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const clipboard = await body.evaluate((el) => {
+    const data = new DataTransfer();
+    el.dispatchEvent(
+      new ClipboardEvent("copy", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: data,
+      }),
+    );
+    return {
+      plain: data.getData("text/plain"),
+      html: data.getData("text/html"),
+    };
+  });
+  expect(clipboard.plain).toBe("https://example.com/guide");
+  expect(clipboard.html).toContain("Read the guide");
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(link).toHaveAttribute("title", "https://example.com/guide");
+});

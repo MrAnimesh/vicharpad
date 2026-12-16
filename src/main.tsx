@@ -1,0 +1,1737 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  useEditor,
+  useEditorState,
+  getMarkRange,
+  EditorContent,
+} from "@tiptap/react";
+import Link from "@tiptap/extension-link";
+import StarterKit from "@tiptap/starter-kit";
+import TaskList from "@tiptap/extension-task-list";
+import TaskItem from "@tiptap/extension-task-item";
+import Placeholder from "@tiptap/extension-placeholder";
+import {
+  ArrowUpRight,
+  ExternalLink,
+  ListIndentDecrease,
+  ArrowLeft,
+  Plus,
+  Search,
+  PanelLeft,
+  Expand,
+  Minimize2,
+  MoreHorizontal,
+  Pin,
+  Archive,
+  Trash2,
+  Settings,
+  Command,
+  Link2,
+  Sparkles,
+  Check,
+  ChevronRight,
+  X,
+  FileText,
+  ArrowRight,
+  Download,
+  Upload,
+  Sun,
+  Moon,
+  Monitor,
+  CheckSquare,
+  Bold,
+  Italic,
+  Heading2,
+  List,
+  Quote,
+  Code2,
+  Undo2,
+  Redo2,
+  Lightbulb,
+  GitBranch,
+  Feather,
+} from "lucide-react";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/inter/wght-italic.css";
+import {
+  KEY,
+  blank,
+  empty,
+  label,
+  textOf,
+  makeNote,
+  templateDoc,
+  templates,
+  templateOf,
+  promptHints,
+  parseWorkspace,
+  mergeImport,
+  links,
+  markdown,
+  download,
+  safeHref,
+  type Workspace,
+  type Note,
+  type Template,
+  type Doc,
+} from "./store";
+import "./style.css";
+const TitledLink = Link.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      title: {
+        default: null,
+        renderHTML: (attrs) => ({ title: attrs.href || "" }),
+      },
+    };
+  },
+});
+let initial = empty();
+let corrupt = "";
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) initial = parseWorkspace(raw);
+} catch {
+  try {
+    corrupt = localStorage.getItem(KEY) || "Storage is unavailable";
+  } catch {
+    corrupt = "Storage is unavailable";
+  }
+}
+function App() {
+  const [ws, setWs] = useState(initial);
+  const ref = useRef(ws);
+  const dirty = useRef(false);
+  const blocked = useRef(!!corrupt);
+  const [active, setActive] = useState(
+    location.hash.startsWith("#note/")
+      ? location.hash.slice(6)
+      : ws.preferences.lastNote,
+  );
+  const [view, setView] = useState("all");
+  const [query, setQuery] = useState("");
+  const [sidebar, setSidebar] = useState(true);
+  const [mobileLibrary, setMobileLibrary] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [panel, setPanel] = useState<"templates" | "links" | null>(null);
+  const [modal, setModal] = useState<
+    "settings" | "command" | "link" | "external" | null
+  >(null);
+  const [menu, setMenu] = useState(false);
+  const [shape, setShape] = useState(false);
+  const [status, setStatus] = useState(
+    corrupt ? "Couldn’t load workspace" : "Saved on this device",
+  );
+  const [notice, setNotice] = useState("");
+  const [undoDelete, setUndoDelete] = useState<string | null>(null);
+  const [hint, setHint] = useState(!ws.notes.length);
+  const [conflict, setConflict] = useState<Workspace | null>(null);
+  const [recovery, setRecovery] = useState(!!corrupt);
+  const [selection, setSelection] = useState(false);
+  const [palette, setPalette] = useState("");
+  const [linkTitle, setLinkTitle] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const linkSelection = useRef<{ from: number; to: number } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const note = ws.notes.find((n) => n.id === active);
+  const currentTemplate = templateOf(note);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  function update(fn: (w: Workspace) => Workspace) {
+    const next = fn(ref.current);
+    ref.current = next;
+    dirty.current = true;
+    setWs(next);
+    setStatus(blocked.current ? "Saving paused" : "Saving");
+  }
+  function save() {
+    if (!dirty.current || blocked.current) return;
+    try {
+      const next = { ...ref.current, revision: crypto.randomUUID() };
+      localStorage.setItem(KEY, JSON.stringify(next));
+      ref.current = next;
+      dirty.current = false;
+      setStatus("Saved on this device");
+    } catch {
+      setStatus("Couldn’t save");
+    }
+  }
+  function changeNote(patch: Partial<Note>) {
+    const id = activeRef.current;
+    if (!id) {
+      const n = makeNote(patch.title || "", patch.doc || blank());
+      activeRef.current = n.id;
+      setActive(n.id);
+      history.replaceState(null, "", "#note/" + n.id);
+      update((w) => ({
+        ...w,
+        notes: [n, ...w.notes],
+        preferences: { ...w.preferences, lastNote: n.id },
+      }));
+    } else
+      update((w) => ({
+        ...w,
+        notes: w.notes.map((n) =>
+          n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n,
+        ),
+      }));
+  }
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ link: false }),
+      TitledLink.configure({
+        openOnClick: false,
+        isAllowedUri: (url) => safeHref(url),
+        HTMLAttributes: {
+          target: "_blank",
+          rel: "noopener noreferrer",
+          tabindex: "0",
+        },
+      }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      Placeholder.configure({
+        showOnlyCurrent: false,
+        placeholder: ({ node, pos, editor: currentEditor }) => {
+          if (node.type.name !== "paragraph") return "";
+          const activeDocument =
+            ref.current.notes.find((n) => n.id === activeRef.current)?.doc ||
+            blank();
+          const document = currentEditor.schema.nodeFromJSON(activeDocument);
+          const previous =
+            pos <= document.content.size
+              ? document.resolve(pos).nodeBefore
+              : null;
+          return previous?.type.name === "heading"
+            ? promptHints[previous.textContent] || "Add your thoughts…"
+            : "What’s on your mind?";
+        },
+      }),
+    ],
+    content: note?.doc || blank(),
+    editorProps: {
+      attributes: {
+        "aria-label": "Note content",
+        role: "textbox",
+        "aria-multiline": "true",
+        spellcheck: "true",
+      },
+      handleClick: (_view, _pos, event) => {
+        const anchor = (event.target as HTMLElement).closest("a");
+        if (anchor?.getAttribute("href")?.startsWith("#note/")) {
+          event.preventDefault();
+          openNote(anchor.getAttribute("href")!.slice(6));
+          return true;
+        }
+        const href = anchor?.getAttribute("href");
+        if (href && /^(https?:\/\/|mailto:)/i.test(href) && safeHref(href)) {
+          event.preventDefault();
+          window.open(href, "_blank", "noopener,noreferrer");
+          return true;
+        }
+        return false;
+      },
+      handleDOMEvents: {
+        copy: (view, event) => {
+          const { from, to } = view.state.selection;
+          if (from === to || !event.clipboardData) return false;
+          let firstText = -1;
+          view.state.doc.nodesBetween(from, to, (node, pos) => {
+            if (node.isText && firstText < 0) firstText = pos;
+          });
+          if (firstText < 0) return false;
+          const range = getMarkRange(
+            view.state.doc.resolve(firstText),
+            view.state.schema.marks.link,
+          );
+          if (
+            !range ||
+            from > range.from ||
+            to < range.to ||
+            view.state.doc.textBetween(from, to, "\n").trim() !==
+              view.state.doc.textBetween(range.from, range.to, "\n").trim()
+          )
+            return false;
+          const mark = view.state.doc
+            .nodeAt(range.from)
+            ?.marks.find((m) => m.type.name === "link");
+          const href = mark?.attrs.href;
+          if (!href || !/^(https?:\/\/|mailto:)/i.test(href) || !safeHref(href))
+            return false;
+          const anchor = document.createElement("a");
+          anchor.href = href;
+          anchor.textContent = view.state.doc.textBetween(from, to);
+          anchor.title = href;
+          event.clipboardData.setData("text/plain", href);
+          event.clipboardData.setData("text/html", anchor.outerHTML);
+          event.preventDefault();
+          return true;
+        },
+      },
+    },
+    onUpdate: ({ editor: e }) => changeNote({ doc: e.getJSON() as Doc }),
+    onSelectionUpdate: ({ editor: e }) => {
+      setSelection(!e.state.selection.empty);
+      setShape(false);
+    },
+  });
+  const formatting = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      bold: e?.isActive("bold") || false,
+      italic: e?.isActive("italic") || false,
+      heading: e?.isActive("heading", { level: 2 }) || false,
+      bullet: e?.isActive("bulletList") || false,
+      task: e?.isActive("taskList") || false,
+      quote: e?.isActive("blockquote") || false,
+      code: e?.isActive("codeBlock") || false,
+      link: e?.isActive("link") || false,
+    }),
+  });
+  function bulletAction() {
+    if (!editor) return;
+    if (editor.isActive("bulletList")) {
+      if (!editor.chain().focus().sinkListItem("listItem").run())
+        setNotice(
+          "To nest this bullet, add a bullet before it to use as its parent.",
+        );
+    } else editor.chain().focus().toggleBulletList().run();
+  }
+  function openExternalLink() {
+    if (!editor) return;
+    const selection = editor.state.selection;
+    const range = getMarkRange(selection.$from, editor.schema.marks.link);
+    const href = editor.getAttributes("link").href as string | undefined;
+    const external = href && /^(https?:\/\/|mailto:)/i.test(href);
+    const chosen =
+      external && range ? range : { from: selection.from, to: selection.to };
+    linkSelection.current = chosen;
+    setLinkTitle(editor.state.doc.textBetween(chosen.from, chosen.to, " "));
+    setLinkUrl(external ? href : "");
+    setLinkError("");
+    setModal("external");
+  }
+  function normalizedLink() {
+    const raw = linkUrl.trim();
+    if (!raw) throw new Error("Enter a website URL.");
+    const value = /^[a-z][a-z\d+.-]*:/i.test(raw) ? raw : "https://" + raw;
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || !url.hostname)
+      throw new Error("Use a valid http:// or https:// website address.");
+    return url.href;
+  }
+  function submitExternalLink(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editor || !linkSelection.current) return;
+    try {
+      const href = normalizedLink();
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(linkSelection.current, {
+          type: "text",
+          text: linkTitle.trim() || href,
+          marks: [
+            {
+              type: "link",
+              attrs: { href, target: "_blank", rel: "noopener noreferrer" },
+            },
+          ],
+        })
+        .command(({ tr }) => {
+          tr.removeStoredMark(editor.schema.marks.link);
+          return true;
+        })
+        .run();
+      setModal(null);
+    } catch (error) {
+      setLinkError(
+        error instanceof Error
+          ? error.message
+          : "Enter a valid website address.",
+      );
+    }
+  }
+  async function copyExternalLink() {
+    try {
+      await navigator.clipboard.writeText(normalizedLink());
+      setNotice("Link address copied.");
+    } catch {
+      setLinkError(
+        "Could not copy. Select the URL field and copy it directly.",
+      );
+    }
+  }
+  const openNote = (id: string | null) => {
+    save();
+    activeRef.current = id;
+    setActive(id);
+    setMobileLibrary(false);
+    setMenu(false);
+    setShape(false);
+    requestAnimationFrame(() =>
+      document.querySelector(".writing-scroll")?.scrollTo(0, 0),
+    );
+    editor?.commands.setContent(
+      ref.current.notes.find((n) => n.id === id)?.doc || blank(),
+      { emitUpdate: false },
+    );
+    history.replaceState(
+      null,
+      "",
+      id ? "#note/" + id : location.pathname + location.search,
+    );
+    update((w) => ({ ...w, preferences: { ...w.preferences, lastNote: id } }));
+  };
+  function newNote(type?: Template) {
+    const n = makeNote(
+      type ? templates[type].name : "",
+      type ? templateDoc(type) : blank(),
+    );
+    if (type) n.template = type;
+    update((w) => ({ ...w, notes: [n, ...w.notes] }));
+    openNote(n.id);
+    setView("all");
+    setModal(null);
+    setPanel(null);
+    setTimeout(() => {
+      editor?.commands.focus(
+        type ? (editor.state.doc.firstChild?.nodeSize || 0) + 1 : "end",
+        { scrollIntoView: false },
+      );
+      document.querySelector(".writing-scroll")?.scrollTo(0, 0);
+    }, 0);
+  }
+  useEffect(() => {
+    const timer = setTimeout(save, 400);
+    return () => clearTimeout(timer);
+  }, [ws]);
+  useEffect(() => {
+    const flush = () => save();
+    const hash = () =>
+      openNote(
+        location.hash.startsWith("#note/") ? location.hash.slice(6) : null,
+      );
+    const storage = (e: StorageEvent) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try {
+        const incoming = parseWorkspace(e.newValue);
+        if (dirty.current) {
+          blocked.current = true;
+          setConflict(incoming);
+          setStatus("Saving paused");
+        } else {
+          ref.current = incoming;
+          setWs(incoming);
+          editor?.commands.setContent(
+            incoming.notes.find((n) => n.id === activeRef.current)?.doc ||
+              blank(),
+            { emitUpdate: false },
+          );
+        }
+      } catch {
+        setNotice(
+          "Another tab wrote unreadable data. Your current notes are still here.",
+        );
+      }
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("hashchange", hash);
+    window.addEventListener("storage", storage);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("hashchange", hash);
+      window.removeEventListener("storage", storage);
+    };
+  }, [editor]);
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: light)");
+    const theme = () => {
+      const resolved =
+        ws.preferences.theme === "system"
+          ? media.matches
+            ? "light"
+            : "dark"
+          : ws.preferences.theme;
+      document.documentElement.dataset.theme = resolved;
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", resolved === "light" ? "#faf8f5" : "#191a20");
+    };
+    theme();
+    media.addEventListener("change", theme);
+    return () => media.removeEventListener("change", theme);
+  }, [ws.preferences.theme]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setModal((m) => (m === "command" ? null : "command"));
+        setPalette("");
+      }
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "f"
+      ) {
+        e.preventDefault();
+        setFocus((v) => !v);
+      }
+      if (e.key === "Escape") {
+        setModal(null);
+        setMenu(false);
+        setShape(false);
+        setPanel(null);
+        setFocus(false);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  useEffect(() => {
+    if (!modal) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const frame = requestAnimationFrame(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      (
+        (dialog?.querySelector('input:not([type="checkbox"])') ||
+          dialog?.querySelector("button")) as HTMLElement
+      )?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [modal]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  function extract(decision = false) {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    const selected = editor.state.doc.textBetween(from, to, "\n");
+    if (!selected.trim()) return;
+    const n = makeNote(
+      decision
+        ? "Decision: " + selected.slice(0, 45)
+        : selected.split("\n")[0].slice(0, 60),
+      decision
+        ? templateDoc("decision", selected)
+        : {
+            type: "doc",
+            content: selected.split("\n").map((text) => ({
+              type: "paragraph",
+              content: [{ type: "text", text }],
+            })),
+          },
+    );
+    update((w) => ({ ...w, notes: [n, ...w.notes] }));
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(to, [
+        { type: "text", text: " → " },
+        {
+          type: "text",
+          text: label(n),
+          marks: [{ type: "link", attrs: { href: "#note/" + n.id } }],
+        },
+      ])
+      .run();
+    setShape(false);
+    setNotice(
+      "Linked note created. Undo removes the inserted link; the new note stays in your library.",
+    );
+  }
+  function insertLink(n: Note) {
+    editor
+      ?.chain()
+      .focus()
+      .insertContent({
+        type: "text",
+        text: label(n),
+        marks: [{ type: "link", attrs: { href: "#note/" + n.id } }],
+      })
+      .run();
+    setModal(null);
+  }
+  function deleteNote(n: Note) {
+    patch(n, { trashed: true });
+    if (activeRef.current === n.id) {
+      const next = ref.current.notes.find(
+        (other) => other.id !== n.id && !other.trashed && !other.archived,
+      );
+      openNote(next?.id || null);
+    }
+    setUndoDelete(n.id);
+    setNotice(`“${label(n)}” moved to Trash.`);
+  }
+  function restoreDeletedNote() {
+    const deleted = ref.current.notes.find((n) => n.id === undoDelete);
+    if (deleted) {
+      patch(deleted, { trashed: false });
+      openNote(deleted.id);
+    }
+    setUndoDelete(null);
+    setNotice("Note restored.");
+  }
+  function patch(n: Note, p: Partial<Note>) {
+    update((w) => ({
+      ...w,
+      notes: w.notes.map((x) => (x.id === n.id ? { ...x, ...p } : x)),
+    }));
+    setMenu(false);
+  }
+  function exportAll() {
+    download(
+      "luma-backup-" + new Date().toISOString().slice(0, 10) + ".json",
+      JSON.stringify(ref.current, null, 2),
+    );
+    setNotice("Workspace backup downloaded.");
+  }
+  async function importFile(file?: File) {
+    if (!file) return;
+    try {
+      const incoming = parseWorkspace(await file.text());
+      update((w) => mergeImport(w, incoming));
+      setNotice(
+        `Imported ${incoming.notes.length} notes. Existing notes are unchanged.`,
+      );
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Could not import backup.");
+    }
+    if (input.current) input.current.value = "";
+  }
+  const notes = ws.notes
+    .filter((n) =>
+      view === "trash"
+        ? n.trashed
+        : !n.trashed &&
+          (view === "archive" ? n.archived : !n.archived) &&
+          (view !== "pinned" || n.pinned),
+    )
+    .filter((n) =>
+      (label(n) + " " + textOf(n.doc))
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        Number(label(b).toLowerCase().includes(query.toLowerCase())) -
+          Number(label(a).toLowerCase().includes(query.toLowerCase())) ||
+        Number(b.pinned) - Number(a.pinned) ||
+        b.updatedAt - a.updatedAt,
+    );
+  const back = note
+    ? ws.notes.filter(
+        (n) => !n.trashed && n.id !== note.id && links(n.doc).includes(note.id),
+      )
+    : [];
+  const outgoing = note ? [...new Set(links(note.doc))] : [];
+  const wordCount = textOf(note?.doc || blank())
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const iconButton = (
+    Icon: typeof Plus,
+    name: string,
+    action: () => void,
+    extra = "",
+    pressed?: boolean,
+  ) => (
+    <button
+      className={"icon-button " + extra + (pressed ? " active" : "")}
+      title={name}
+      aria-label={name}
+      aria-pressed={pressed}
+      onClick={action}
+    >
+      <Icon size={18} />
+    </button>
+  );
+  return (
+    <div
+      className={`app ${focus ? "is-focused" : ""} ${!sidebar ? "sidebar-hidden" : ""} ${mobileLibrary ? "mobile-library" : ""}`}
+    >
+      <input
+        ref={input}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => importFile(e.target.files?.[0])}
+      />
+      {!focus && sidebar && (
+        <aside className="sidebar">
+          <div className="brand">
+            <span className="brand-mark">✳</span>
+            <span>
+              luma<span className="brand-dot">.</span>
+            </span>
+            <span className="edition">PERSONAL SPACE</span>
+          </div>
+          <button className="new-note" onClick={() => newNote()}>
+            <Plus size={18} /> New thought <span>＋</span>
+          </button>
+          <label className="search">
+            <Search size={16} />
+            <input
+              aria-label="Search notes"
+              placeholder="Find a thought…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <kbd>⌘ K</kbd>
+          </label>
+          <nav>
+            {[
+              ["all", "All notes", FileText],
+              ["pinned", "Pinned", Pin],
+              ["archive", "Archive", Archive],
+            ].map(([id, name, Icon]: any) => (
+              <button
+                key={id}
+                className={view === id ? "selected" : ""}
+                onClick={() => setView(id)}
+              >
+                <Icon size={17} />
+                {name}
+                <span>
+                  {
+                    ws.notes.filter(
+                      (n) =>
+                        !n.trashed &&
+                        (id === "archive" ? n.archived : !n.archived) &&
+                        (id !== "pinned" || n.pinned),
+                    ).length
+                  }
+                </span>
+              </button>
+            ))}
+          </nav>
+          <div className="library-heading">
+            <span>
+              {query
+                ? "SEARCH RESULTS"
+                : view === "all"
+                  ? "YOUR THOUGHTS"
+                  : view.toUpperCase()}
+            </span>
+            <span>{notes.length}</span>
+          </div>
+          <div className="note-list">
+            {notes.map((n) => (
+              <div
+                className={"note-card " + (active === n.id ? "active" : "")}
+                key={n.id}
+              >
+                <button className="note-open" onClick={() => openNote(n.id)}>
+                  <div>
+                    <span>{label(n)}</span>
+                    {n.pinned && <Pin size={12} />}
+                  </div>
+                  <p>
+                    {textOf(n.doc).trim().slice(0, 86) ||
+                      "A little room for something new."}
+                  </p>
+                  <time>
+                    {new Date(n.updatedAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </time>
+                </button>
+                <button
+                  className="note-delete"
+                  aria-label={`${n.trashed ? "Restore" : "Delete"} note: ${label(n)}`}
+                  title={n.trashed ? "Restore note" : "Move to Trash"}
+                  onClick={() =>
+                    n.trashed ? patch(n, { trashed: false }) : deleteNote(n)
+                  }
+                >
+                  {n.trashed ? <Undo2 size={15} /> : <Trash2 size={15} />}
+                </button>
+              </div>
+            ))}
+            {!notes.length && (
+              <div className="empty-library">
+                <Feather size={22} />
+                <p>
+                  {query
+                    ? "No matching thoughts."
+                    : view === "all"
+                      ? "Your ideas will feel at home here."
+                      : "Nothing here yet."}
+                </p>
+              </div>
+            )}
+          </div>
+          <button
+            className="template-card"
+            onClick={() => setPanel(panel === "templates" ? null : "templates")}
+          >
+            <span className="small-spark">
+              <Sparkles size={18} />
+            </span>
+            <span>
+              A place to begin<small>Try a thinking template</small>
+            </span>
+            <ArrowUpRight size={16} />
+          </button>
+          <div className="sidebar-footer">
+            <button
+              onClick={() => setView("trash")}
+              className={view === "trash" ? "selected" : ""}
+            >
+              <Trash2 size={16} />
+              Trash
+            </button>
+            {iconButton(Settings, "Settings", () => setModal("settings"))}
+          </div>
+          <div className="local-indicator">
+            <span /> Yours. On this device.
+          </div>
+        </aside>
+      )}
+      <main className="main">
+        <header className="topbar">
+          <div className="breadcrumbs">
+            {iconButton(PanelLeft, "Toggle library", () => {
+              if (innerWidth <= 760) {
+                setSidebar(true);
+                setMobileLibrary((v) => !v);
+              } else setSidebar((v) => !v);
+            })}
+            <span className="desktop-only">My space</span>
+            <ChevronRight size={13} />
+            <span>
+              {note?.archived
+                ? "Archive"
+                : note?.trashed
+                  ? "Trash"
+                  : "Thoughts"}
+            </span>
+          </div>
+          <div className="top-actions">
+            <span
+              className={
+                "save-state " + (status.includes("Couldn’t") ? "error" : "")
+              }
+            >
+              <span />
+              {status}
+            </span>
+            <button
+              className={"focus-button " + (focus ? "active" : "")}
+              onClick={() => setFocus((v) => !v)}
+            >
+              {focus ? <Minimize2 size={16} /> : <Expand size={16} />}
+              <span>{focus ? "Exit focus" : "Focus"}</span>
+            </button>
+            {note &&
+              !note.trashed &&
+              iconButton(
+                Trash2,
+                "Delete current note",
+                () => deleteNote(note),
+                "delete-current",
+              )}
+            <div className="menu-anchor">
+              {iconButton(MoreHorizontal, "Note actions", () =>
+                setMenu((v) => !v),
+              )}
+              {menu && (
+                <div className="dropdown note-menu">
+                  {note ? (
+                    <>
+                      <button
+                        onClick={() => patch(note, { pinned: !note.pinned })}
+                      >
+                        <Pin size={15} />
+                        {note.pinned ? "Unpin" : "Pin"} note
+                      </button>
+                      <button
+                        onClick={() => {
+                          const n = {
+                            ...note,
+                            id: crypto.randomUUID(),
+                            title: label(note) + " (copy)",
+                            createdAt: Date.now(),
+                            updatedAt: Date.now(),
+                            trashed: false,
+                          };
+                          update((w) => ({ ...w, notes: [n, ...w.notes] }));
+                          openNote(n.id);
+                        }}
+                      >
+                        <FileText size={15} />
+                        Duplicate
+                      </button>
+                      <button
+                        onClick={() =>
+                          patch(note, { archived: !note.archived })
+                        }
+                      >
+                        <Archive size={15} />
+                        {note.archived ? "Unarchive" : "Archive"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          download(
+                            label(note) + ".md",
+                            markdown(note.doc),
+                            "text/markdown",
+                          )
+                        }
+                      >
+                        <Download size={15} />
+                        Export Markdown
+                      </button>
+                      <button
+                        onClick={() =>
+                          download(
+                            label(note) + ".txt",
+                            textOf(note.doc),
+                            "text/plain",
+                          )
+                        }
+                      >
+                        <Download size={15} />
+                        Export plain text
+                      </button>
+                      <button
+                        onClick={() => patch(note, { trashed: !note.trashed })}
+                      >
+                        <Trash2 size={15} />
+                        {note.trashed ? "Restore note" : "Move to trash"}
+                      </button>
+                      {note.trashed && (
+                        <button
+                          className="danger"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Permanently delete this note? This cannot be undone.",
+                              )
+                            ) {
+                              update((w) => ({
+                                ...w,
+                                notes: w.notes.filter((n) => n.id !== note.id),
+                              }));
+                              openNote(null);
+                            }
+                          }}
+                        >
+                          Delete permanently
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button onClick={() => newNote()}>New thought</button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        {hint && !focus && (
+          <div className="welcome-strip">
+            <span>
+              <span className="tiny-spark">✳</span> A little space for your next
+              big thought.
+            </span>
+            <button
+              onClick={() => {
+                setHint(false);
+                setModal("settings");
+              }}
+            >
+              Saved on your device <ArrowUpRight size={13} />
+            </button>
+            {iconButton(X, "Dismiss welcome", () => setHint(false))}
+          </div>
+        )}
+        {(recovery || conflict || status === "Couldn’t save") && (
+          <div className="recovery" role="alert">
+            {recovery ? (
+              <>
+                <span>
+                  Your saved workspace couldn’t be read. Download it before
+                  starting fresh.
+                </span>
+                <button
+                  onClick={() =>
+                    download("luma-recovery.txt", corrupt, "text/plain")
+                  }
+                >
+                  Download original
+                </button>
+                <button
+                  onClick={() => {
+                    blocked.current = false;
+                    setRecovery(false);
+                    update(() => empty());
+                    openNote(null);
+                  }}
+                >
+                  Start fresh
+                </button>
+              </>
+            ) : conflict ? (
+              <>
+                <span>
+                  Another tab changed this workspace. Saving is paused.
+                </span>
+                <button
+                  onClick={() => {
+                    const localIndex = ref.current.notes.findIndex(
+                      (n) => n.id === activeRef.current,
+                    );
+                    const preserved = mergeImport(conflict, ref.current);
+                    const copyId =
+                      localIndex >= 0
+                        ? preserved.notes[conflict.notes.length + localIndex].id
+                        : null;
+                    blocked.current = false;
+                    setConflict(null);
+                    update(() => preserved);
+                    openNote(copyId);
+                    setNotice("Your local notes were kept as separate copies.");
+                  }}
+                >
+                  Keep local copies & merge
+                </button>
+                <button
+                  onClick={() => {
+                    blocked.current = false;
+                    dirty.current = false;
+                    ref.current = conflict;
+                    setWs(conflict);
+                    editor?.commands.setContent(
+                      conflict.notes.find((n) => n.id === active)?.doc ||
+                        blank(),
+                      { emitUpdate: false },
+                    );
+                    setConflict(null);
+                    setStatus("Saved on this device");
+                  }}
+                >
+                  Use other tab
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  Changes are in memory, but could not be saved to this browser.
+                </span>
+                <button onClick={exportAll}>Download backup</button>
+                <button onClick={save}>Retry</button>
+              </>
+            )}
+          </div>
+        )}
+        {active && !note ? (
+          <div className="missing">
+            <FileText size={32} />
+            <h1>This thought isn’t on this device.</h1>
+            <p>Notes stay in the browser where you created them.</p>
+            <button className="primary" onClick={() => openNote(null)}>
+              Back to writing
+            </button>
+          </div>
+        ) : (
+          <div className="workspace">
+            <div className="writing-scroll">
+              <article
+                className={
+                  "writing " + (currentTemplate ? "template-writing" : "")
+                }
+              >
+                <div className="eyebrow">
+                  <span className="eyebrow-line" />
+                  {currentTemplate
+                    ? "A LITTLE STRUCTURE. A CLEARER MIND."
+                    : note
+                      ? "A THOUGHT IN PROGRESS"
+                      : "MAKE ROOM FOR AN IDEA"}
+                  {note?.pinned && <Pin size={12} />}
+                </div>
+                <input
+                  ref={titleInput}
+                  className="note-title"
+                  aria-label="Note title"
+                  placeholder="Untitled thought"
+                  value={note?.title || ""}
+                  onChange={(e) => changeNote({ title: e.target.value })}
+                />
+                <div className="note-meta">
+                  <span>
+                    {new Date(note?.createdAt || Date.now()).toLocaleDateString(
+                      undefined,
+                      { month: "long", day: "numeric", year: "numeric" },
+                    )}
+                  </span>
+                  <span className="meta-dot">·</span>
+                  <span>
+                    {note?.trashed
+                      ? "In trash"
+                      : note?.archived
+                        ? "Archived"
+                        : "Just you and your thoughts"}
+                  </span>
+                </div>
+                {currentTemplate && (
+                  <div className="template-intro">
+                    <span className="template-badge">
+                      <Sparkles size={13} /> THINKING TEMPLATE
+                    </span>
+                    <p>{templates[currentTemplate].description}</p>
+                    <span>Take your time. Start anywhere.</span>
+                  </div>
+                )}
+                <div
+                  className="editor-toolbar"
+                  role="toolbar"
+                  aria-label="Formatting"
+                  onMouseDown={(e) => {
+                    if ((e.target as HTMLElement).closest("button"))
+                      e.preventDefault();
+                  }}
+                >
+                  {iconButton(
+                    Bold,
+                    "Bold",
+                    () => editor?.chain().focus().toggleBold().run(),
+                    "",
+                    formatting?.bold,
+                  )}
+                  {iconButton(
+                    Italic,
+                    "Italic",
+                    () => editor?.chain().focus().toggleItalic().run(),
+                    "",
+                    formatting?.italic,
+                  )}
+                  {iconButton(
+                    Heading2,
+                    "Heading",
+                    () =>
+                      editor?.chain().focus().toggleHeading({ level: 2 }).run(),
+                    "",
+                    formatting?.heading,
+                  )}
+                  <span className="toolbar-divider" />
+                  {iconButton(
+                    List,
+                    "Bullet list",
+                    bulletAction,
+                    "",
+                    formatting?.bullet,
+                  )}
+                  {formatting?.bullet &&
+                    iconButton(ListIndentDecrease, "Outdent bullet", () =>
+                      editor?.chain().focus().liftListItem("listItem").run(),
+                    )}
+                  {iconButton(
+                    CheckSquare,
+                    "Task list",
+                    () => editor?.chain().focus().toggleTaskList().run(),
+                    "",
+                    formatting?.task,
+                  )}
+                  {iconButton(
+                    Quote,
+                    "Quote",
+                    () => {
+                      if (!editor) return;
+                      const { from, to } = editor.state.selection;
+                      editor
+                        .chain()
+                        .focus()
+                        .setTextSelection({ from, to })
+                        .toggleBlockquote()
+                        .run();
+                    },
+                    "",
+                    formatting?.quote,
+                  )}
+                  {iconButton(
+                    Code2,
+                    "Code block",
+                    () => editor?.chain().focus().toggleCodeBlock().run(),
+                    "",
+                    formatting?.code,
+                  )}
+                  {iconButton(
+                    ExternalLink,
+                    "Insert external link",
+                    openExternalLink,
+                    "",
+                    formatting?.link,
+                  )}
+                  {iconButton(Link2, "Link a note", () => {
+                    setPalette("");
+                    setModal("link");
+                  })}
+                  {iconButton(Undo2, "Undo", () =>
+                    editor?.chain().focus().undo().run(),
+                  )}
+                  {iconButton(Redo2, "Redo", () =>
+                    editor?.chain().focus().redo().run(),
+                  )}
+                  <div className="shape-anchor">
+                    <button
+                      className={
+                        "shape-button " + (selection ? "available" : "")
+                      }
+                      disabled={!selection}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShape((v) => !v)}
+                    >
+                      <Sparkles size={14} />
+                      <span>Shape this thought</span>
+                    </button>
+                    {shape && (
+                      <div className="dropdown shape-menu">
+                        <div className="menu-label">GIVE IT A DIRECTION</div>
+                        <button
+                          onClick={() => {
+                            editor?.chain().focus().toggleTaskList().run();
+                            setShape(false);
+                          }}
+                        >
+                          <CheckSquare size={16} />
+                          <span>
+                            Make a task
+                            <small>Turn a thought into an action</small>
+                          </span>
+                        </button>
+                        <button onClick={() => extract()}>
+                          <Link2 size={16} />
+                          <span>
+                            Extract a linked note
+                            <small>Give this idea its own space</small>
+                          </span>
+                        </button>
+                        <button onClick={() => extract(true)}>
+                          <GitBranch size={16} />
+                          <span>
+                            Explore a decision
+                            <small>Look at the possibilities</small>
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <EditorContent editor={editor} />
+                {!note && !focus && (
+                  <div className="starting-points">
+                    <div className="starting-label">
+                      A BLANK PAGE. ENDLESS POSSIBILITIES.
+                    </div>
+                    <div className="starter-options">
+                      <button onClick={() => newNote("plan")}>
+                        <Lightbulb size={18} />
+                        <span>Grow an idea</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                      <button onClick={() => newNote("decision")}>
+                        <GitBranch size={18} />
+                        <span>Think it through</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                      <button onClick={() => newNote("unpack")}>
+                        <Feather size={18} />
+                        <span>Clear your mind</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    </div>
+                    <button
+                      className="example-link"
+                      onClick={() => {
+                        const n = makeNote(
+                          "Small beginnings, big possibilities",
+                          {
+                            type: "doc",
+                            content: [
+                              {
+                                type: "paragraph",
+                                content: [
+                                  {
+                                    type: "text",
+                                    text: "Every good idea starts somewhere. This is a place to catch yours before it disappears.",
+                                  },
+                                ],
+                              },
+                              {
+                                type: "heading",
+                                attrs: { level: 2 },
+                                content: [
+                                  { type: "text", text: "A little experiment" },
+                                ],
+                              },
+                              {
+                                type: "paragraph",
+                                content: [
+                                  {
+                                    type: "text",
+                                    text: "What if I made a little room each morning to write down one thing I want to explore?",
+                                  },
+                                ],
+                              },
+                              {
+                                type: "paragraph",
+                                content: [
+                                  {
+                                    type: "text",
+                                    text: "Select this sentence, then try “Shape this thought” to give it a new direction.",
+                                  },
+                                ],
+                              },
+                              {
+                                type: "taskList",
+                                content: [
+                                  {
+                                    type: "taskItem",
+                                    attrs: { checked: false },
+                                    content: [
+                                      {
+                                        type: "paragraph",
+                                        content: [
+                                          {
+                                            type: "text",
+                                            text: "Make room for the first idea",
+                                          },
+                                        ],
+                                      },
+                                    ],
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        );
+                        update((w) => ({ ...w, notes: [n, ...w.notes] }));
+                        openNote(n.id);
+                      }}
+                    >
+                      Or take a peek at an example <ArrowRight size={13} />
+                    </button>
+                  </div>
+                )}
+              </article>
+            </div>
+            {!focus && panel && (
+              <aside className="context-panel">
+                <div className="panel-title">
+                  <span>
+                    {panel === "templates"
+                      ? "A place to begin"
+                      : "Connected thoughts"}
+                  </span>
+                  {iconButton(X, "Close panel", () => setPanel(null))}
+                </div>
+                {panel === "templates" ? (
+                  <>
+                    <p className="panel-intro">
+                      A little structure. A clearer perspective. Start with a
+                      prompt and make it yours.
+                    </p>
+                    {Object.entries(templates).map(([key, t]) => (
+                      <button
+                        className="template-option"
+                        key={key}
+                        onClick={() => newNote(key as Template)}
+                      >
+                        <Sparkles size={18} />
+                        <strong>{t.name}</strong>
+                        <p>{t.description}</p>
+                        <span>
+                          Start writing <ArrowRight size={14} />
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="link-note-button"
+                      onClick={() => {
+                        setModal("link");
+                        setPalette("");
+                      }}
+                    >
+                      <Plus size={16} />
+                      Link a thought
+                    </button>
+                    <h4>LINKS FROM THIS NOTE</h4>
+                    {outgoing.length ? (
+                      outgoing.map((id) => {
+                        const n = ws.notes.find((n) => n.id === id);
+                        return (
+                          <button
+                            className="connected"
+                            key={id}
+                            onClick={() => openNote(id)}
+                          >
+                            <Link2 size={15} />
+                            {n ? label(n) : "Missing note"}
+                            <ArrowUpRight size={14} />
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="panel-intro">
+                        Ideas don’t have to stand alone. Link another thought to
+                        make a connection.
+                      </p>
+                    )}
+                    <h4>LINKS TO THIS NOTE</h4>
+                    {back.length ? (
+                      back.map((n) => (
+                        <button
+                          className="connected"
+                          key={n.id}
+                          onClick={() => openNote(n.id)}
+                        >
+                          {label(n)}
+                          <ArrowUpRight size={14} />
+                        </button>
+                      ))
+                    ) : (
+                      <p className="panel-intro">
+                        Notes that link here will appear here.
+                      </p>
+                    )}
+                  </>
+                )}
+              </aside>
+            )}
+          </div>
+        )}
+        <footer className="bottom-bar">
+          <div>
+            <span className="status-orb" />
+            {focus
+              ? "A little less noise. A little more clarity."
+              : "Room to think."}
+          </div>
+          <div>
+            {ws.preferences.wordCount && <span>{wordCount} words</span>}
+            <button
+              onClick={() => setPanel(panel === "links" ? null : "links")}
+            >
+              <Link2 size={14} />
+              {outgoing.length + back.length} connections
+            </button>
+            <button
+              className="desktop-only"
+              onClick={() => {
+                setPalette("");
+                setModal("command");
+              }}
+            >
+              <Command size={13} />
+              <span>K</span>
+            </button>
+          </div>
+        </footer>
+      </main>
+      {!focus && (
+        <button className="mobile-back" onClick={() => setMobileLibrary(false)}>
+          <ArrowLeft size={18} />
+          Back to writing
+        </button>
+      )}
+      {notice && (
+        <div role="status" className="toast">
+          <Check size={16} />
+          {notice}
+          {undoDelete && notice.includes("moved to Trash") && (
+            <button className="undo-delete" onClick={restoreDeletedNote}>
+              Undo
+            </button>
+          )}
+          <button
+            aria-label="Dismiss notification"
+            onClick={() => setNotice("")}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {modal && (
+        <div
+          className="modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setModal(null);
+          }}
+        >
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              modal === "settings"
+                ? "Settings"
+                : modal === "external"
+                  ? "Insert external link"
+                  : modal === "link"
+                    ? "Link a note"
+                    : "Command palette"
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Tab") {
+                const items = e.currentTarget.querySelectorAll<HTMLElement>(
+                  'button,input,[tabindex="0"]',
+                );
+                const first = items[0],
+                  last = items[items.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                  e.preventDefault();
+                  last?.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                  e.preventDefault();
+                  first?.focus();
+                }
+              }
+            }}
+          >
+            <div className="modal-header">
+              <h2>
+                {modal === "settings"
+                  ? "Make yourself at home."
+                  : modal === "external"
+                    ? "Give your link a title."
+                    : modal === "link"
+                      ? "Connect a thought"
+                      : "Where would you like to go?"}
+              </h2>
+              {iconButton(X, "Close dialog", () => setModal(null))}
+            </div>
+            {modal === "external" ? (
+              <form
+                className="external-link-form"
+                onSubmit={submitExternalLink}
+              >
+                <p className="muted">
+                  Show a title in your note. Hover to see the address, or click
+                  to open it in a new tab.
+                </p>
+                <label>
+                  Link title
+                  <input
+                    value={linkTitle}
+                    onChange={(e) => setLinkTitle(e.target.value)}
+                    placeholder="e.g. Design inspiration"
+                  />
+                </label>
+                <label>
+                  Website URL
+                  <input
+                    value={linkUrl}
+                    onChange={(e) => {
+                      setLinkUrl(e.target.value);
+                      setLinkError("");
+                    }}
+                    placeholder="https://example.com"
+                    inputMode="url"
+                    aria-invalid={!!linkError}
+                    aria-describedby={linkError ? "link-error" : undefined}
+                  />
+                </label>
+                {linkError && (
+                  <p className="link-error" id="link-error" role="alert">
+                    {linkError}
+                  </p>
+                )}
+                <div className="backup-actions">
+                  <button type="submit" className="primary">
+                    <ExternalLink size={15} />
+                    Save link
+                  </button>
+                  <button type="button" onClick={copyExternalLink}>
+                    Copy URL
+                  </button>
+                </div>
+                <p className="fine-print">
+                  Copying the whole linked title copies its URL as plain text.
+                  Rich-text paste keeps the clickable title.
+                </p>
+              </form>
+            ) : modal === "settings" ? (
+              <>
+                <p className="muted">Your space, your way.</p>
+                <h4>APPEARANCE</h4>
+                <div className="theme-options">
+                  {(
+                    [
+                      ["light", Sun, "Paper", "Warm & bright"],
+                      ["dark", Moon, "Midnight", "Soft & focused"],
+                      ["system", Monitor, "System", "Match your device"],
+                    ] as const
+                  ).map(([theme, Icon, name, description]) => (
+                    <button
+                      key={theme}
+                      aria-pressed={ws.preferences.theme === theme}
+                      className={
+                        ws.preferences.theme === theme ? "selected" : ""
+                      }
+                      onClick={() =>
+                        update((w) => ({
+                          ...w,
+                          preferences: { ...w.preferences, theme },
+                        }))
+                      }
+                    >
+                      <Icon size={20} />
+                      {name}
+                      <small>{description}</small>
+                    </button>
+                  ))}
+                </div>
+                <label className="setting-row">
+                  Show word count
+                  <input
+                    type="checkbox"
+                    checked={ws.preferences.wordCount}
+                    onChange={(e) =>
+                      update((w) => ({
+                        ...w,
+                        preferences: {
+                          ...w.preferences,
+                          wordCount: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                </label>
+                <h4>YOUR NOTES BELONG TO YOU</h4>
+                <p className="muted">
+                  Notes are stored only in this browser, on this site. Clearing
+                  browser data removes them. There’s no account or cloud sync,
+                  so keep a backup of what matters.
+                </p>
+                <div className="backup-actions">
+                  <button className="primary" onClick={exportAll}>
+                    <Download size={16} />
+                    Export workspace
+                  </button>
+                  <button onClick={() => input.current?.click()}>
+                    <Upload size={16} />
+                    Import backup
+                  </button>
+                </div>
+                <p className="fine-print">
+                  Imports add copies without replacing existing notes. Backups
+                  include your preferences; importing keeps this device’s
+                  current appearance.
+                </p>
+                <div className="settings-brand">
+                  <span className="brand-mark">✳</span> luma.{" "}
+                  <span>Made for a clearer mind.</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <label className="palette-search">
+                  <Search size={19} />
+                  <input
+                    placeholder={
+                      modal === "link"
+                        ? "Find a note to link…"
+                        : "Search notes and actions…"
+                    }
+                    value={palette}
+                    onChange={(e) => setPalette(e.target.value)}
+                  />
+                  <kbd>ESC</kbd>
+                </label>
+                <div className="palette-results">
+                  {modal === "command" &&
+                    [
+                      { name: "New thought", fn: () => newNote(), icon: Plus },
+                      {
+                        name: "Focus mode",
+                        fn: () => {
+                          setFocus((v) => !v);
+                          setModal(null);
+                        },
+                        icon: Expand,
+                      },
+                      {
+                        name: "Thinking templates",
+                        fn: () => {
+                          setPanel("templates");
+                          setModal(null);
+                        },
+                        icon: Sparkles,
+                      },
+                      {
+                        name: "Settings & backup",
+                        fn: () => setModal("settings"),
+                        icon: Settings,
+                      },
+                    ]
+                      .filter((a) =>
+                        a.name.toLowerCase().includes(palette.toLowerCase()),
+                      )
+                      .map((a) => (
+                        <button key={a.name} onClick={a.fn}>
+                          <a.icon size={17} />
+                          {a.name}
+                          <ArrowRight size={14} />
+                        </button>
+                      ))}
+                  {ws.notes
+                    .filter(
+                      (n) =>
+                        !n.trashed &&
+                        (modal !== "link" || n.id !== active) &&
+                        (label(n) + " " + textOf(n.doc))
+                          .toLowerCase()
+                          .includes(palette.toLowerCase()),
+                    )
+                    .map((n) => (
+                      <button
+                        key={n.id}
+                        onClick={() =>
+                          modal === "link"
+                            ? insertLink(n)
+                            : (openNote(n.id), setModal(null))
+                        }
+                      >
+                        <FileText size={17} />
+                        <span>{label(n)}</span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    ))}
+                  {modal === "link" &&
+                    ws.notes.filter(
+                      (n) =>
+                        !n.trashed &&
+                        n.id !== active &&
+                        label(n).toLowerCase().includes(palette.toLowerCase()),
+                    ).length === 0 && (
+                      <p className="muted">
+                        No notes to link yet. Create another thought first.
+                      </p>
+                    )}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
