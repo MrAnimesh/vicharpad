@@ -131,3 +131,22 @@ export const SoftHighlight = Mark.create({
     return ["mark", { "data-highlight": mark.attrs.color }, 0];
   },
 });
+
+export const TextColor = Mark.create({
+  name: "textColor",
+  addAttributes() {
+    return {
+      color: {
+        default: "blue",
+        parseHTML: (element) => element.getAttribute("data-text-color"),
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-text-color]", getAttrs: (element) =>
+      ["blue", "green", "red", "purple", "brown"].includes(element.getAttribute("data-text-color") || "") ? {} : false }];
+  },
+  renderHTML({ mark }) {
+    return ["span", { "data-text-color": mark.attrs.color }, 0];
+  },
+});

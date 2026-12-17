@@ -662,3 +662,30 @@ test("formatting stays visible in long notes and focus hides the header", async 
   await page.getByRole("button", { name: "Exit focus", exact: true }).click();
   await expect(page.locator(".topbar")).toBeVisible();
 });
+
+test("selected text colors persist and can be reset", async ({ page }) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.fill("Color this only");
+  await body.locator("p").evaluate(el => {
+    const range = document.createRange();
+    range.setStart(el.firstChild!, 0);
+    range.setEnd(el.firstChild!, 5);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges(); selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await page.getByRole("button", { name: "Choose text color" }).click();
+  await expect(page.getByRole("button", { name: "Muted red", exact: true })).toHaveAttribute("title", "Muted red");
+  await page.getByRole("button", { name: "Muted red", exact: true }).click();
+  await expect(body.locator('[data-text-color="red"]')).toHaveText("Color");
+  await expect(body).toHaveText("Color this only");
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(body.locator('[data-text-color="red"]')).toHaveText("Color");
+  await body.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Choose text color" }).click();
+  await page.getByRole("button", { name: "Default text color", exact: true }).click();
+  await expect(body.locator("[data-text-color]")).toHaveCount(0);
+});

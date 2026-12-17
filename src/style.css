@@ -2429,3 +2429,19 @@ select:focus-visible {
 .writing-scroll {
   scroll-padding-top: 120px;
 }
+
+[data-text-color="blue"] { color: #315e91; }
+[data-text-color="green"] { color: #326747; }
+[data-text-color="red"] { color: #a14040; }
+[data-text-color="purple"] { color: #774b86; }
+[data-text-color="brown"] { color: #80542f; }
+[data-theme="dark"] [data-text-color="blue"] { color: #9bbfeb; }
+[data-theme="dark"] [data-text-color="green"] { color: #a2c9a8; }
+[data-theme="dark"] [data-text-color="red"] { color: #eba7a1; }
+[data-theme="dark"] [data-text-color="purple"] { color: #cbb0e0; }
+[data-theme="dark"] [data-text-color="brown"] { color: #d9b994; }
+
+.text-color-swatch { background: currentColor; }
+[data-text-color="default"] { color: var(--text); }
+.text-color-control > .icon-button svg { color: inherit; }
+.text-color-palette { left: auto; right: 0; }

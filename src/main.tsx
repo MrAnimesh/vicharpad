@@ -9,6 +9,7 @@ import {
 import Link from "@tiptap/extension-link";
 import {
   CharacterSize,
+  TextColor,
   SoftHighlight,
   InlineHeading,
   selectedFontSize,
@@ -50,6 +51,7 @@ import {
   CheckSquare,
   Bold,
   Highlighter,
+  Baseline,
   Italic,
   Heading2,
   List,
@@ -176,6 +178,9 @@ function App() {
   const [selection, setSelection] = useState(false);
   const [highlightOpen, setHighlightOpen] = useState(false);
   const [highlightColor, setHighlightColor] = useState("red");
+  const [textColorOpen, setTextColorOpen] = useState(false);
+  const [textColor, setTextColor] = useState("blue");
+  const textColorRef = useRef<HTMLDivElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
   const [palette, setPalette] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
@@ -249,6 +254,7 @@ function App() {
     extensions: [
       StarterKit.configure({ link: false }),
       CharacterSize,
+      TextColor,
       SoftHighlight,
       InlineHeading,
       TitledLink.configure({
@@ -359,6 +365,7 @@ function App() {
   const formatting = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
+      textColor: e?.getAttributes("textColor").color || "default",
       bold: e?.isActive("bold") || false,
       italic: e?.isActive("italic") || false,
       highlight: e?.isActive("highlight") || false,
@@ -389,6 +396,20 @@ function App() {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [highlightOpen]);
+  useEffect(() => {
+    if (!textColorOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!textColorRef.current?.contains(event.target as Node)) setTextColorOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [textColorOpen]);
+  function applyTextColor(color: string) {
+    if (!editor) return;
+    syncWritingSelection();
+    if (color === "default") editor.chain().focus().unsetMark("textColor").run();
+    else editor.chain().focus().setMark("textColor", { color }).run();
+  }
   function applyHighlight(color: string, toggle = true) {
     if (!editor) return;
     syncWritingSelection();
@@ -1379,6 +1400,37 @@ function App() {
                     "",
                     formatting?.italic,
                   )}
+                  <div className="highlight-control text-color-control" ref={textColorRef}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setTextColorOpen(false);
+                        event.stopPropagation();
+                      }
+                    }}>
+                    <button className="icon-button" aria-label="Apply text color" title="Apply text color"
+                      data-text-color={textColor} onClick={() => applyTextColor(textColor)}>
+                      <Baseline size={18} />
+                    </button>
+                    <button className="highlight-menu-button" aria-label="Choose text color" title="Choose text color"
+                      aria-expanded={textColorOpen} onClick={() => {
+                        syncWritingSelection();
+                        setTextColorOpen(v => !v);
+                      }}>▾</button>
+                    {textColorOpen && (
+                      <div className="highlight-palette text-color-palette" role="group" aria-label="Text colors">
+                        {[["default", "Default text color"], ["blue", "Ink blue"], ["green", "Forest green"],
+                          ["red", "Muted red"], ["purple", "Plum"], ["brown", "Warm brown"]].map(([color, name]) => (
+                          <button key={color} className="highlight-swatch text-color-swatch" data-text-color={color}
+                            aria-label={name} title={name} aria-pressed={textColor === color}
+                            onClick={() => {
+                              setTextColor(color);
+                              applyTextColor(color);
+                              setTextColorOpen(false);
+                            }} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <div
                     className="highlight-control"
                     ref={highlightRef}
