@@ -1,3 +1,4 @@
+import { ReadingView } from "./ReadingView";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -164,6 +165,7 @@ function App() {
     | "library"
     | null
   >(null);
+  const [reading, setReading] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [shape, setShape] = useState(false);
@@ -1007,6 +1009,8 @@ function App() {
         } as React.CSSProperties
       }
     >
+      {reading && note && editor && <ReadingView id={note.id} title={label(note)} html={editor.getHTML()}
+        onClose={() => setReading(false)} onOpen={id => openNote(id, undefined, "follow")} />}
       <input
         ref={input}
         type="file"
@@ -1096,6 +1100,9 @@ function App() {
                 <div className="dropdown note-menu">
                   {note ? (
                     <>
+                      <button onClick={() => { setMenu(false); setReading(true); }}>
+                        <FileText size={15} /> Read mode
+                      </button>
                       <button onClick={() => showMove([note.id])}>
                         <ArrowRight size={15} />
                         Move to folder

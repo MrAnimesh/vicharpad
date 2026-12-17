@@ -310,6 +310,8 @@ nav button:hover {
   background: var(--bg);
 }
 .topbar {
+  position: relative;
+  z-index: 20;
   height: 75px;
   min-height: 75px;
   border-bottom: 1px solid var(--line);
@@ -2453,3 +2455,17 @@ select:focus-visible {
 
 .library-section-heading { margin-top: 12px; }
 .library-section-heading > button:first-child { text-align: left; line-height: 1.5; }
+
+.reading-view { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #faf9f6; color: #30332f; --bg: #faf9f6; --text: #30332f; --line: #deded5; }
+.reading-view[data-theme="sepia"] { background: #f4eddf; --bg: #f4eddf; }
+.reading-view[data-theme="dark"] { background: #191a20; color: #edebf2; --bg: #191a20; --text: #edebf2; }
+.reading-controls { height: 64px; display: flex; align-items: center; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.reading-controls > span { margin-right: auto; }
+.reading-controls select { color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px; }
+.reading-scroll { height: calc(100% - 64px); overflow-y: auto; }
+.reading-page { width: min(100% - 48px, 660px); margin: 60px auto 120px; font-family: Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+.reading-page > h1 { font-size: 2em; line-height: 1.2; margin-bottom: 1.2em; }
+.reading-content.tiptap { font-family: inherit; font-size: inherit; line-height: 1.75; font-weight: 400; }
+.reading-content [data-font-size] { font-size: inherit !important; }
+.reading-content input { pointer-events: none; }
+@media (max-width: 480px) { .reading-controls { gap: 8px; padding: 10px 12px; } .reading-controls > span { display: none; } .reading-controls > button { margin-left: auto; } .reading-page { margin-top: 32px; } }

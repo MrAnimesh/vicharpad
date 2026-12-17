@@ -722,3 +722,29 @@ test("Library section collapses independently and remembers its state", async ({
   await expect(page.getByRole("button", { name: /^All notes/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Trash/ })).toBeVisible();
 });
+
+test("reading mode is read-only and remembers reading position", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Note title" }).fill("A chapter");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.fill(Array.from({ length: 100 }, (_, i) => `Thought ${i}`).join("\n"));
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("button", { name: "Read mode", exact: true }).click();
+  const reader = page.getByRole("dialog", { name: "Reading mode" });
+  await expect(reader).toBeVisible();
+  await expect(reader.getByRole("heading", { name: "A chapter" })).toBeVisible();
+  await expect(reader.locator('[contenteditable="true"]')).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Reading font size" }).selectOption("24");
+  await page.getByRole("combobox", { name: "Reading theme" }).selectOption("dark");
+  await reader.locator(".reading-scroll").evaluate(el => { el.scrollTop = 500; });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith("luma.reading.position.")) || ""))).toBe("500");
+  await page.getByRole("button", { name: "Exit reading mode" }).click();
+  await expect(reader).toHaveCount(0);
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("button", { name: "Read mode", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Reading theme" })).toHaveValue("dark");
+  await expect.poll(() => reader.locator(".reading-scroll").evaluate(el => el.scrollTop)).toBe(500);
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await expect(body).toContainText("Thought 99");
+});
