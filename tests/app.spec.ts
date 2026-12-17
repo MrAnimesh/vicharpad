@@ -91,8 +91,9 @@ test("backup export and import retain independent linked copies", async ({
   await page.getByRole("button", { name: "Export workspace" }).click();
   const file = await downloaded;
   const filePath = await file.path();
-  await page.locator("input[type=file]").setInputFiles(filePath!);
-  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.locator("input[type=file]").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: await (await import("node:fs/promises")).readFile(filePath!) });
+  await page.getByRole("checkbox", { name: /Import / }).first().check();
+  await page.getByRole("button", { name: "Import 1 note", exact: true }).click();
   await expect(page.locator(".note-card")).toHaveCount(2);
   await page.waitForTimeout(500);
   await page.reload();
@@ -122,6 +123,7 @@ test("conflicting tab changes preserve local copies and subsequent edits", async
         },
       ],
     };
+    localStorage.setItem("luma.workspace.v1", JSON.stringify(incoming));
     window.dispatchEvent(
       new StorageEvent("storage", {
         key: "luma.workspace.v1",

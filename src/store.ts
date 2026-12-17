@@ -5,6 +5,12 @@ export type Doc = {
   marks?: { type: string; attrs?: Record<string, any> }[];
   content?: Doc[];
 };
+export type Folder = {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+};
 export type Note = {
   id: string;
   title: string;
@@ -15,9 +21,13 @@ export type Note = {
   archived: boolean;
   trashed: boolean;
   template?: Template;
+  folderId: string | null;
+  lastOpenedAt?: number;
+  source?: { filename: string; importedAt: number };
 };
 export type Workspace = {
-  version: 1;
+  version: 2;
+  folders: Folder[];
   notes: Note[];
   preferences: {
     theme: "dark" | "light" | "system";
@@ -34,7 +44,8 @@ export const blank = (): Doc => ({
   content: [{ type: "paragraph" }],
 });
 export const empty = (): Workspace => ({
-  version: 1,
+  version: 2,
+  folders: [],
   notes: [],
   preferences: {
     theme: "light",
@@ -46,13 +57,23 @@ export const empty = (): Workspace => ({
 });
 export const textOf = (doc: Doc): string =>
   doc.text ??
-  (doc.content || [])
-    .map(textOf)
-    .join(
-      ["doc", "bulletList", "orderedList", "taskList"].includes(doc.type)
-        ? "\n"
-        : " ",
-    );
+  (doc.type === "hardBreak"
+    ? "\n"
+    : (doc.content || [])
+        .map(textOf)
+        .join(
+          [
+            "doc",
+            "bulletList",
+            "orderedList",
+            "taskList",
+            "listItem",
+            "taskItem",
+            "blockquote",
+          ].includes(doc.type)
+            ? "\n"
+            : "",
+        ));
 export const label = (n: Note) =>
   n.title.trim() ||
   textOf(n.doc).trim().split("\n")[0]?.slice(0, 70) ||
@@ -70,6 +91,7 @@ export const makeNote = (title = "", doc = blank()): Note => ({
   pinned: false,
   archived: false,
   trashed: false,
+  folderId: null,
 });
 export const templates = {
   plan: {
@@ -201,7 +223,7 @@ function validDoc(d: any, depth = 0): boolean {
 export function parseWorkspace(raw: string): Workspace {
   const w = JSON.parse(raw);
   if (
-    w.version !== 1 ||
+    ![1, 2].includes(w.version) ||
     !Array.isArray(w.notes) ||
     typeof w.revision !== "string" ||
     !w.preferences ||
@@ -216,6 +238,27 @@ export function parseWorkspace(raw: string): Workspace {
   if (w.preferences.fontSize === undefined) w.preferences.fontSize = 18;
   if (!(FONT_SIZES as readonly number[]).includes(w.preferences.fontSize))
     throw new Error("The backup contains an invalid font size.");
+  if (w.version === 1) w.folders = [];
+  if (!Array.isArray(w.folders))
+    throw new Error("The backup contains invalid folders.");
+  const folderIds = new Set<string>(),
+    folderNames = new Set<string>();
+  for (const f of w.folders) {
+    if (
+      !f ||
+      typeof f.id !== "string" ||
+      folderIds.has(f.id) ||
+      typeof f.name !== "string" ||
+      !f.name.trim() ||
+      folderNames.has(f.name.trim().toLocaleLowerCase()) ||
+      !Number.isFinite(f.createdAt) ||
+      !Number.isFinite(f.updatedAt)
+    )
+      throw new Error("The backup contains an invalid folder.");
+    f.name = f.name.trim();
+    folderIds.add(f.id);
+    folderNames.add(f.name.toLocaleLowerCase());
+  }
   const ids = new Set();
   for (const n of w.notes) {
     if (
@@ -229,18 +272,39 @@ export function parseWorkspace(raw: string): Workspace {
       ["pinned", "archived", "trashed"].some((k) => typeof n[k] !== "boolean")
     )
       throw new Error("The backup contains an invalid note.");
+    if (n.lastOpenedAt !== undefined && !Number.isFinite(n.lastOpenedAt))
+      throw new Error("Invalid note visit date.");
+    if (
+      n.source !== undefined &&
+      (!n.source ||
+        typeof n.source.filename !== "string" ||
+        !Number.isFinite(n.source.importedAt))
+    )
+      throw new Error("Invalid import source.");
+    n.folderId =
+      typeof n.folderId === "string" && folderIds.has(n.folderId)
+        ? n.folderId
+        : null;
     ids.add(n.id);
   }
+  w.version = 2;
   return w;
 }
-export function mergeImport(
-  current: Workspace,
-  incoming: Workspace,
-): Workspace {
-  const ids = new Map(incoming.notes.map((n) => [n.id, crypto.randomUUID()]));
-  const rewrite = (d: Doc): Doc => ({
-    ...d,
-    marks: d.marks?.map((m) =>
+export function uniqueFolderName(name: string, folders: Folder[]): string {
+  let candidate = name,
+    i = 2;
+  while (
+    folders.some(
+      (f) => f.name.toLocaleLowerCase() === candidate.toLocaleLowerCase(),
+    )
+  )
+    candidate = `${name} (${i++})`;
+  return candidate;
+}
+export function rewriteLinks(doc: Doc, ids: Map<string, string>): Doc {
+  return {
+    ...doc,
+    marks: doc.marks?.map((m) =>
       m.type === "link" && m.attrs?.href?.startsWith("#note/")
         ? {
             ...m,
@@ -253,18 +317,77 @@ export function mergeImport(
           }
         : m,
     ),
-    content: d.content?.map(rewrite),
-  });
+    content: doc.content?.map((d) => rewriteLinks(d, ids)),
+  };
+}
+export function mergeImport(
+  current: Workspace,
+  incoming: Workspace,
+  skipped = new Map<string, string>(),
+): Workspace {
+  const ids = new Map<string, string>(
+    incoming.notes
+      .filter((n) => !skipped.has(n.id))
+      .map((n) => [n.id, crypto.randomUUID()]),
+  );
+  for (const [id, target] of skipped) {
+    let resolved = target;
+    const visited = new Set([id]);
+    while (skipped.has(resolved) && !visited.has(resolved)) {
+      visited.add(resolved);
+      resolved = skipped.get(resolved)!;
+    }
+    ids.set(id, ids.get(resolved) || resolved);
+  }
+  const folders = [...current.folders],
+    folderIds = new Map<string, string>();
+  const included = incoming.notes.filter((n) => !skipped.has(n.id));
+  for (const folder of incoming.folders) {
+    if (!included.some((n) => n.folderId === folder.id)) continue;
+    const id = crypto.randomUUID();
+    folderIds.set(folder.id, id);
+    folders.push({
+      ...folder,
+      id,
+      name: uniqueFolderName(folder.name, folders),
+    });
+  }
   return {
     ...current,
+    folders,
     notes: [
       ...current.notes,
-      ...incoming.notes.map((n) => ({
+      ...included.map((n) => ({
         ...n,
         id: ids.get(n.id)!,
-        doc: rewrite(n.doc),
+        folderId: n.folderId ? folderIds.get(n.folderId) || null : null,
+        doc: rewriteLinks(n.doc, ids),
       })),
     ],
+  };
+}
+export function moveNotes(
+  w: Workspace,
+  ids: string[],
+  folderId: string | null,
+): Workspace {
+  const destination = w.folders.some((f) => f.id === folderId)
+    ? folderId
+    : null;
+  return {
+    ...w,
+    notes: w.notes.map((n) =>
+      ids.includes(n.id) ? { ...n, folderId: destination } : n,
+    ),
+  };
+}
+export function removeFolder(w: Workspace, id: string): Workspace {
+  return {
+    ...w,
+    folders: w.folders.filter((f) => f.id !== id),
+    notes: w.notes.map((n) =>
+      n.folderId === id ? { ...n, folderId: null } : n,
+    ),
   };
 }
 export function links(doc: Doc): string[] {

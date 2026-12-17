@@ -90,6 +90,18 @@ import "@fontsource/source-sans-3/600.css";
 import "@fontsource/source-sans-3/600-italic.css";
 import "@fontsource/source-sans-3/700.css";
 import "@fontsource/source-sans-3/700-italic.css";
+import { LibraryPanel, FolderPicker } from "./LibraryPanel";
+import { ImportDialog } from "./ImportDialog";
+import { DialogFrame } from "./DialogFrame";
+import { importSelection } from "./importing";
+import { searchNotes, words } from "./library";
+import {
+  repository,
+  LoadFailure,
+  StorageConflict,
+  reconcile,
+} from "./repository";
+import { moveNotes, removeFolder, type Folder as FolderType } from "./store";
 import "./style.css";
 const TitledLink = Link.extend({
   addAttributes() {
@@ -104,20 +116,13 @@ const TitledLink = Link.extend({
 });
 let initial = empty();
 let corrupt = "";
-try {
-  const raw = localStorage.getItem(KEY);
-  if (raw) initial = parseWorkspace(raw);
-} catch {
-  try {
-    corrupt = localStorage.getItem(KEY) || "Storage is unavailable";
-  } catch {
-    corrupt = "Storage is unavailable";
-  }
-}
+let initialLoaded = false;
 function App() {
   const [ws, setWs] = useState(initial);
   const ref = useRef(ws);
   const dirty = useRef(false);
+  const baseline = useRef<Workspace | null>(initialLoaded ? initial : null);
+  const saving = useRef(false);
   const blocked = useRef(!!corrupt);
   const [active, setActive] = useState(
     location.hash.startsWith("#note/")
@@ -125,13 +130,31 @@ function App() {
       : ws.preferences.lastNote,
   );
   const [view, setView] = useState("all");
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [folderAction, setFolderAction] = useState<{
+    kind: "create" | "rename" | "delete";
+    folder?: FolderType;
+  }>({ kind: "create" });
+  const [folderName, setFolderName] = useState("");
+  const [folderError, setFolderError] = useState("");
+  const [moveIds, setMoveIds] = useState<string[]>([]);
+  const [moveDestination, setMoveDestination] = useState("inbox");
+  const [importFiles, setImportFiles] = useState<File[] | undefined>();
   const [query, setQuery] = useState("");
   const [sidebar, setSidebar] = useState(true);
   const [mobileLibrary, setMobileLibrary] = useState(false);
   const [focus, setFocus] = useState(false);
   const [panel, setPanel] = useState<"templates" | "links" | null>(null);
   const [modal, setModal] = useState<
-    "settings" | "command" | "link" | "external" | null
+    | "settings"
+    | "command"
+    | "link"
+    | "external"
+    | "folder"
+    | "move"
+    | "import"
+    | null
   >(null);
   const [menu, setMenu] = useState(false);
   const [shape, setShape] = useState(false);
@@ -162,22 +185,40 @@ function App() {
     setWs(next);
     setStatus(blocked.current ? "Saving paused" : "Saving");
   }
-  function save() {
-    if (!dirty.current || blocked.current) return;
+  async function save() {
+    if (!dirty.current || blocked.current || saving.current) return;
+    const snapshot = ref.current;
+    const next = { ...snapshot, revision: crypto.randomUUID() };
+    saving.current = true;
+    let succeeded = false;
     try {
-      const next = { ...ref.current, revision: crypto.randomUUID() };
-      localStorage.setItem(KEY, JSON.stringify(next));
-      ref.current = next;
-      dirty.current = false;
-      setStatus("Saved on this device");
-    } catch {
-      setStatus("Couldn’t save");
+      await repository.save(next, baseline.current?.revision || null);
+      baseline.current = next;
+      if (ref.current === snapshot) {
+        ref.current = next;
+        dirty.current = false;
+        setStatus("Saved on this device");
+      }
+      succeeded = true;
+    } catch (error) {
+      if (error instanceof StorageConflict) {
+        blocked.current = true;
+        setConflict(error.incoming);
+        setStatus("Saving paused");
+      } else setStatus("Couldn’t save");
+    } finally {
+      saving.current = false;
+      if (succeeded && dirty.current && !blocked.current) void save();
     }
   }
   function changeNote(patch: Partial<Note>) {
     const id = activeRef.current;
     if (!id) {
       const n = makeNote(patch.title || "", patch.doc || blank());
+      n.folderId = viewRef.current.startsWith("folder:")
+        ? viewRef.current.slice(7)
+        : null;
+      n.lastOpenedAt = Date.now();
       activeRef.current = n.id;
       setActive(n.id);
       history.replaceState(null, "", "#note/" + n.id);
@@ -409,7 +450,7 @@ function App() {
       );
     }
   }
-  const openNote = (id: string | null) => {
+  const openNote = (id: string | null, searchQuery?: string) => {
     save();
     activeRef.current = id;
     setActive(id);
@@ -428,7 +469,56 @@ function App() {
       "",
       id ? "#note/" + id : location.pathname + location.search,
     );
-    update((w) => ({ ...w, preferences: { ...w.preferences, lastNote: id } }));
+    update((w) => ({
+      ...w,
+      notes: w.notes.map((n) =>
+        n.id === id ? { ...n, lastOpenedAt: Date.now() } : n,
+      ),
+      preferences: { ...w.preferences, lastNote: id },
+    }));
+    if (searchQuery)
+      requestAnimationFrame(() => {
+        const terms = words(searchQuery);
+        let match: { from: number; to: number } | undefined;
+        editor?.state.doc.descendants((node, pos) => {
+          if (match) return false;
+          if (node.isTextblock) {
+            const index = terms
+              .map((t) => ({
+                term: t,
+                index: node.textContent.toLocaleLowerCase().indexOf(t),
+              }))
+              .filter((x) => x.index >= 0)
+              .sort((a, b) => a.index - b.index)[0];
+            if (index)
+              match = {
+                from: pos + 1 + index.index,
+                to: pos + 1 + index.index + index.term.length,
+              };
+          }
+          if (
+            !match &&
+            node.isText &&
+            node.marks.some(
+              (m) =>
+                m.type.name === "link" &&
+                terms.some((t) =>
+                  (m.attrs.href || "").toLocaleLowerCase().includes(t),
+                ),
+            )
+          )
+            match = { from: pos, to: pos + node.nodeSize };
+        });
+        if (match && editor) {
+          editor.commands.setTextSelection(match);
+          const target = editor.view.domAtPos(match.from).node;
+          const element =
+            target instanceof HTMLElement ? target : target.parentElement;
+          element?.scrollIntoView({ block: "center" });
+          element?.classList.add("search-hit");
+          setTimeout(() => element?.classList.remove("search-hit"), 2500);
+        }
+      });
   };
   function newNote(type?: Template) {
     const n = makeNote(
@@ -436,9 +526,13 @@ function App() {
       type ? templateDoc(type) : blank(),
     );
     if (type) n.template = type;
+    n.folderId = viewRef.current.startsWith("folder:")
+      ? viewRef.current.slice(7)
+      : null;
     update((w) => ({ ...w, notes: [n, ...w.notes] }));
     openNote(n.id);
-    setView("all");
+    setView(n.folderId ? "folder:" + n.folderId : "inbox");
+    setQuery("");
     setModal(null);
     setPanel(null);
     setTimeout(() => {
@@ -450,6 +544,16 @@ function App() {
     }, 0);
   }
   useEffect(() => {
+    const id = activeRef.current;
+    if (id && ref.current.notes.some((n) => n.id === id))
+      update((w) => ({
+        ...w,
+        notes: w.notes.map((n) =>
+          n.id === id ? { ...n, lastOpenedAt: Date.now() } : n,
+        ),
+      }));
+  }, []);
+  useEffect(() => {
     const timer = setTimeout(save, 400);
     return () => clearTimeout(timer);
   }, [ws]);
@@ -459,15 +563,15 @@ function App() {
       openNote(
         location.hash.startsWith("#note/") ? location.hash.slice(6) : null,
       );
-    const storage = (e: StorageEvent) => {
-      if (e.key !== KEY || !e.newValue) return;
-      try {
-        const incoming = parseWorkspace(e.newValue);
+    const stopObserving = repository.observe(
+      (incoming) => {
+        if (incoming.revision === baseline.current?.revision) return;
         if (dirty.current) {
           blocked.current = true;
           setConflict(incoming);
           setStatus("Saving paused");
         } else {
+          baseline.current = incoming;
           ref.current = incoming;
           setWs(incoming);
           editor?.commands.setContent(
@@ -476,21 +580,21 @@ function App() {
             { emitUpdate: false },
           );
         }
-      } catch {
+      },
+      () =>
         setNotice(
-          "Another tab wrote unreadable data. Your current notes are still here.",
-        );
-      }
-    };
+          "Another tab changed or removed unreadable data. Your current notes are still here.",
+        ),
+    );
     document.addEventListener("visibilitychange", flush);
     window.addEventListener("pagehide", flush);
     window.addEventListener("hashchange", hash);
-    window.addEventListener("storage", storage);
+
     return () => {
       document.removeEventListener("visibilitychange", flush);
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("hashchange", hash);
-      window.removeEventListener("storage", storage);
+      stopObserving();
     };
   }, [editor]);
   useEffect(() => {
@@ -633,46 +737,91 @@ function App() {
     }));
     setMenu(false);
   }
-  function exportAll() {
+  async function exportAll() {
     download(
       "luma-backup-" + new Date().toISOString().slice(0, 10) + ".json",
-      JSON.stringify(ref.current, null, 2),
+      await repository.export(ref.current),
     );
     setNotice("Workspace backup downloaded.");
   }
-  async function importFile(file?: File) {
+  function importFile(file?: File) {
     if (!file) return;
-    try {
-      const incoming = parseWorkspace(await file.text());
-      update((w) => mergeImport(w, incoming));
-      setNotice(
-        `Imported ${incoming.notes.length} notes. Existing notes are unchanged.`,
-      );
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Could not import backup.");
-    }
+    setImportFiles([file]);
+    setModal("import");
     if (input.current) input.current.value = "";
   }
-  const notes = ws.notes
-    .filter((n) =>
-      view === "trash"
-        ? n.trashed
-        : !n.trashed &&
-          (view === "archive" ? n.archived : !n.archived) &&
-          (view !== "pinned" || n.pinned),
-    )
-    .filter((n) =>
-      (label(n) + " " + textOf(n.doc))
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-    )
-    .sort(
-      (a, b) =>
-        Number(label(b).toLowerCase().includes(query.toLowerCase())) -
-          Number(label(a).toLowerCase().includes(query.toLowerCase())) ||
-        Number(b.pinned) - Number(a.pinned) ||
-        b.updatedAt - a.updatedAt,
+  function startImport() {
+    setImportFiles(undefined);
+    setModal("import");
+  }
+  function showFolder(
+    kind: "create" | "rename" | "delete",
+    folder?: FolderType,
+  ) {
+    setFolderAction({ kind, folder });
+    setFolderName(folder?.name || "");
+    setFolderError("");
+    setModal("folder");
+  }
+  function commitFolder(event: React.FormEvent) {
+    event.preventDefault();
+    const { kind, folder } = folderAction;
+    if (kind === "delete" && folder) {
+      update((w) => removeFolder(w, folder.id));
+      if (view === "folder:" + folder.id) setView("inbox");
+      setModal(null);
+      setNotice("Folder deleted. Its notes are in Inbox.");
+      return;
+    }
+    const name = folderName.trim();
+    if (!name) {
+      setFolderError("Give this folder a name.");
+      return;
+    }
+    if (
+      ref.current.folders.some(
+        (f) =>
+          f.id !== folder?.id &&
+          f.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+      )
+    ) {
+      setFolderError("A folder with this name already exists.");
+      return;
+    }
+    if (kind === "rename" && folder)
+      update((w) => ({
+        ...w,
+        folders: w.folders.map((f) =>
+          f.id === folder.id ? { ...f, name, updatedAt: Date.now() } : f,
+        ),
+      }));
+    else {
+      const created = {
+        id: crypto.randomUUID(),
+        name,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      update((w) => ({ ...w, folders: [...w.folders, created] }));
+      setView("folder:" + created.id);
+      setQuery("");
+    }
+    setModal(null);
+  }
+  function move(ids: string[], folderId: string | null) {
+    update((w) => moveNotes(w, ids, folderId));
+    setNotice(
+      `${ids.length === 1 ? "Note" : ids.length + " notes"} moved to ${ref.current.folders.find((f) => f.id === folderId)?.name || "Inbox"}.`,
     );
+  }
+  function showMove(ids: string[]) {
+    setMoveIds(ids);
+    setMoveDestination(
+      ref.current.notes.find((n) => n.id === ids[0])?.folderId || "inbox",
+    );
+    setMenu(false);
+    setModal("move");
+  }
   const back = note
     ? ws.notes.filter(
         (n) => !n.trashed && n.id !== note.id && links(n.doc).includes(note.id),
@@ -728,103 +877,20 @@ function App() {
           <button className="new-note" onClick={() => newNote()}>
             <Plus size={18} /> New thought <span>＋</span>
           </button>
-          <label className="search">
-            <Search size={16} />
-            <input
-              aria-label="Search notes"
-              placeholder="Find a thought…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <kbd>⌘ K</kbd>
-          </label>
-          <nav>
-            {[
-              ["all", "All notes", FileText],
-              ["pinned", "Pinned", Pin],
-              ["archive", "Archive", Archive],
-            ].map(([id, name, Icon]: any) => (
-              <button
-                key={id}
-                className={view === id ? "selected" : ""}
-                onClick={() => setView(id)}
-              >
-                <Icon size={17} />
-                {name}
-                <span>
-                  {
-                    ws.notes.filter(
-                      (n) =>
-                        !n.trashed &&
-                        (id === "archive" ? n.archived : !n.archived) &&
-                        (id !== "pinned" || n.pinned),
-                    ).length
-                  }
-                </span>
-              </button>
-            ))}
-          </nav>
-          <div className="library-heading">
-            <span>
-              {query
-                ? "SEARCH RESULTS"
-                : view === "all"
-                  ? "YOUR THOUGHTS"
-                  : view.toUpperCase()}
-            </span>
-            <span>{notes.length}</span>
-          </div>
-          <div className="note-list">
-            {notes.map((n) => (
-              <div
-                className={"note-card " + (active === n.id ? "active" : "")}
-                key={n.id}
-              >
-                <button className="note-open" onClick={() => openNote(n.id)}>
-                  <div>
-                    <span>{label(n)}</span>
-                  </div>
-                  <p>
-                    {textOf(n.doc).trim().slice(0, 86) ||
-                      "A little room for something new."}
-                  </p>
-                </button>
-                {!n.trashed && (
-                  <button
-                    className="note-pin"
-                    aria-label={`${n.pinned ? "Unpin" : "Pin"} note: ${label(n)}`}
-                    aria-pressed={n.pinned}
-                    title={n.pinned ? "Unpin note" : "Pin note"}
-                    onClick={() => patch(n, { pinned: !n.pinned })}
-                  >
-                    {n.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                  </button>
-                )}
-                <button
-                  className="note-delete"
-                  aria-label={`${n.trashed ? "Restore" : "Delete"} note: ${label(n)}`}
-                  title={n.trashed ? "Restore note" : "Move to Trash"}
-                  onClick={() =>
-                    n.trashed ? patch(n, { trashed: false }) : deleteNote(n)
-                  }
-                >
-                  {n.trashed ? <Undo2 size={15} /> : <Trash2 size={15} />}
-                </button>
-              </div>
-            ))}
-            {!notes.length && (
-              <div className="empty-library">
-                <Feather size={22} />
-                <p>
-                  {query
-                    ? "No matching thoughts."
-                    : view === "all"
-                      ? "Your ideas will feel at home here."
-                      : "Nothing here yet."}
-                </p>
-              </div>
-            )}
-          </div>
+          <LibraryPanel
+            workspace={ws}
+            view={view}
+            onView={setView}
+            active={active}
+            query={query}
+            onQuery={setQuery}
+            onOpen={openNote}
+            onPatch={patch}
+            onDelete={deleteNote}
+            onMove={move}
+            onFolder={showFolder}
+            onImport={startImport}
+          />
           <button
             className="template-card"
             onClick={() => setPanel(panel === "templates" ? null : "templates")}
@@ -912,6 +978,10 @@ function App() {
                 <div className="dropdown note-menu">
                   {note ? (
                     <>
+                      <button onClick={() => showMove([note.id])}>
+                        <ArrowRight size={15} />
+                        Move to folder
+                      </button>
                       <button
                         onClick={() => patch(note, { pinned: !note.pinned })}
                       >
@@ -1035,11 +1105,19 @@ function App() {
                   Download original
                 </button>
                 <button
-                  onClick={() => {
-                    blocked.current = false;
-                    setRecovery(false);
-                    update(() => empty());
-                    openNote(null);
+                  onClick={async () => {
+                    try {
+                      await repository.reset();
+                      blocked.current = false;
+                      setRecovery(false);
+                      baseline.current = null;
+                      update(() => empty());
+                      openNote(null);
+                    } catch {
+                      setNotice(
+                        "Browser storage is unavailable. Download your current notes before closing.",
+                      );
+                    }
                   }}
                 >
                   Start fresh
@@ -1052,19 +1130,23 @@ function App() {
                 </span>
                 <button
                   onClick={() => {
-                    const localIndex = ref.current.notes.findIndex(
-                      (n) => n.id === activeRef.current,
+                    const { workspace: preserved, copies } = reconcile(
+                      baseline.current,
+                      ref.current,
+                      conflict,
                     );
-                    const preserved = mergeImport(conflict, ref.current);
-                    const copyId =
-                      localIndex >= 0
-                        ? preserved.notes[conflict.notes.length + localIndex].id
-                        : null;
+                    baseline.current = conflict;
                     blocked.current = false;
                     setConflict(null);
                     update(() => preserved);
-                    openNote(copyId);
-                    setNotice("Your local notes were kept as separate copies.");
+                    openNote(
+                      copies.get(activeRef.current || "") || activeRef.current,
+                    );
+                    setNotice(
+                      copies.size
+                        ? `${copies.size} conflicting ${copies.size === 1 ? "note was" : "notes were"} kept as local copies.`
+                        : "Changes from both tabs were combined.",
+                    );
                   }}
                 >
                   Keep local copies & merge
@@ -1074,6 +1156,7 @@ function App() {
                     blocked.current = false;
                     dirty.current = false;
                     ref.current = conflict;
+                    baseline.current = conflict;
                     setWs(conflict);
                     editor?.commands.setContent(
                       conflict.notes.find((n) => n.id === active)?.doc ||
@@ -1115,6 +1198,17 @@ function App() {
                   "writing " + (currentTemplate ? "template-writing" : "")
                 }
               >
+                {note && (
+                  <button
+                    className="note-location"
+                    onClick={() => showMove([note.id])}
+                    title="Move this note to a folder"
+                  >
+                    {ws.folders.find((f) => f.id === note.folderId)?.name ||
+                      "Inbox"}
+                    <ChevronRight size={13} />
+                  </button>
+                )}
                 <div className="eyebrow">
                   <span className="eyebrow-line" />
                   {currentTemplate
@@ -1558,7 +1652,129 @@ function App() {
           </button>
         </div>
       )}
-      {modal && (
+      {modal === "import" && (
+        <DialogFrame onClose={() => setModal(null)}>
+          <ImportDialog
+            workspace={ws}
+            initialFiles={importFiles}
+            onClose={() => setModal(null)}
+            onImport={(batch, selected, destination) => {
+              update((w) => importSelection(w, batch, selected, destination));
+              setModal(null);
+              setView("all");
+              setQuery("");
+              setNotice(
+                `Added ${selected.size} ${selected.size === 1 ? "note" : "notes"} to your library.`,
+              );
+            }}
+          />
+        </DialogFrame>
+      )}
+      {modal === "folder" && (
+        <DialogFrame onClose={() => setModal(null)}>
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              folderAction.kind === "create"
+                ? "Create folder"
+                : folderAction.kind === "rename"
+                  ? "Rename folder"
+                  : "Delete folder"
+            }
+          >
+            <div className="modal-header">
+              <h2>
+                {folderAction.kind === "create"
+                  ? "A home for your thoughts."
+                  : folderAction.kind === "rename"
+                    ? "Rename folder"
+                    : "Delete this folder?"}
+              </h2>
+              {iconButton(X, "Close folder dialog", () => setModal(null))}
+            </div>
+            <form onSubmit={commitFolder}>
+              {folderAction.kind === "delete" ? (
+                <p className="muted">
+                  All notes in “{folderAction.folder?.name}” will return to
+                  Inbox. Archived and trashed notes keep their status. No notes
+                  will be deleted.
+                </p>
+              ) : (
+                <label className="import-field">
+                  Folder name
+                  <input
+                    value={folderName}
+                    onChange={(e) => {
+                      setFolderName(e.target.value);
+                      setFolderError("");
+                    }}
+                    maxLength={80}
+                    placeholder="e.g. Work, Learning, Personal"
+                  />
+                </label>
+              )}
+              {folderError && (
+                <p role="alert" className="link-error">
+                  {folderError}
+                </p>
+              )}
+              <div className="backup-actions">
+                <button className="primary" type="submit">
+                  {folderAction.kind === "create"
+                    ? "Create folder"
+                    : folderAction.kind === "rename"
+                      ? "Save name"
+                      : "Delete folder, keep notes"}
+                </button>
+                <button type="button" onClick={() => setModal(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </section>
+        </DialogFrame>
+      )}
+      {modal === "move" && (
+        <DialogFrame onClose={() => setModal(null)}>
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Move to folder"
+          >
+            <div className="modal-header">
+              <h2>Where does this thought belong?</h2>
+              {iconButton(X, "Close move dialog", () => setModal(null))}
+            </div>
+            <p className="muted">
+              Move your note without changing its content or links.
+            </p>
+            <FolderPicker
+              folders={ws.folders}
+              value={moveDestination}
+              onChange={setMoveDestination}
+            />
+            <div className="backup-actions">
+              <button
+                className="primary"
+                onClick={() => {
+                  move(
+                    moveIds,
+                    moveDestination === "inbox" ? null : moveDestination,
+                  );
+                  setModal(null);
+                }}
+              >
+                Move note
+              </button>
+              <button onClick={() => setModal(null)}>Cancel</button>
+            </div>
+          </section>
+        </DialogFrame>
+      )}
+      {modal && !["import", "folder", "move"].includes(modal) && (
         <div
           className="modal-overlay"
           onMouseDown={(e) => {
@@ -1581,7 +1797,7 @@ function App() {
             onKeyDown={(e) => {
               if (e.key === "Tab") {
                 const items = e.currentTarget.querySelectorAll<HTMLElement>(
-                  'button,input,[tabindex="0"]',
+                  'button,input,select,textarea,[tabindex="0"]',
                 );
                 const first = items[0],
                   last = items[items.length - 1];
@@ -1781,22 +1997,15 @@ function App() {
                           <ArrowRight size={14} />
                         </button>
                       ))}
-                  {ws.notes
-                    .filter(
-                      (n) =>
-                        !n.trashed &&
-                        (modal !== "link" || n.id !== active) &&
-                        (label(n) + " " + textOf(n.doc))
-                          .toLowerCase()
-                          .includes(palette.toLowerCase()),
-                    )
+                  {searchNotes(ws.notes, palette)
+                    .filter((n) => modal !== "link" || n.id !== active)
                     .map((n) => (
                       <button
                         key={n.id}
                         onClick={() =>
                           modal === "link"
                             ? insertLink(n)
-                            : (openNote(n.id), setModal(null))
+                            : (openNote(n.id, palette), setModal(null))
                         }
                       >
                         <FileText size={17} />
@@ -1824,4 +2033,18 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+repository
+  .load()
+  .then((workspace) => {
+    if (workspace) {
+      initial = workspace;
+      initialLoaded = true;
+    }
+  })
+  .catch((error) => {
+    corrupt =
+      error instanceof LoadFailure
+        ? error.raw
+        : "Browser storage is unavailable.";
+  })
+  .finally(() => createRoot(document.getElementById("root")!).render(<App />));

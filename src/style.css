@@ -1697,3 +1697,439 @@ nav button:hover {
 .tiptap .inline-heading strong {
   font-weight: 700;
 }
+/* One library: quiet navigation, optional organization, global discovery. */
+.sidebar {
+  overflow-y: auto;
+}
+.library-search {
+  display: flex;
+  align-items: center;
+  margin: 14px 0 16px;
+  flex-shrink: 0;
+}
+.library-search .search {
+  margin: 0 6px;
+  flex: 1;
+  min-width: 0;
+}
+.library-search .search button {
+  padding: 3px;
+}
+.library-nav {
+  flex-shrink: 0;
+}
+.library-nav button {
+  padding: 8px 11px;
+}
+.folders-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 20px 4px 6px;
+  flex-shrink: 0;
+}
+.folders-heading > button:first-child {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: var(--muted);
+  padding: 0;
+}
+.folder-list {
+  max-height: 155px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.folder-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  position: relative;
+}
+.folder-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.folder-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-name small {
+  margin-left: auto;
+  font-size: 11px;
+}
+.folder-name.selected {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.folder-name:hover {
+  background: var(--hover);
+}
+.folder-actions {
+  display: flex;
+  gap: 12px;
+  margin: 2px 8px 8px 34px;
+  flex-basis: 100%;
+}
+.folder-actions button {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 5px;
+}
+.create-first-folder {
+  font-size: 11px;
+  color: var(--quiet);
+  margin: 4px 10px;
+  padding: 6px 0;
+}
+.library-heading {
+  margin-top: 20px;
+  align-items: center;
+  gap: 8px;
+}
+.library-heading > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-heading button {
+  padding: 0;
+  color: var(--muted);
+}
+.note-list {
+  min-height: 110px;
+}
+.bring-notes {
+  justify-content: flex-start;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 12px 10px;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+.bring-notes svg:last-child {
+  margin-left: auto;
+}
+.sidebar .template-card {
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+.sidebar-footer,
+.local-indicator {
+  flex-shrink: 0;
+}
+.search-filters {
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.filter-heading {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.filter-heading button {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--accent);
+}
+.search-filters label:not(.check-filter) {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.search-filters select,
+.search-filters input[type="date"],
+.modal select {
+  width: 100%;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  padding: 8px 5px;
+  min-width: 0;
+}
+.search-filters label select,
+.search-filters label input[type="date"] {
+  margin-top: 5px;
+}
+.date-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.check-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--muted);
+}
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.search-scope {
+  font-size: 10px;
+  color: var(--accent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 2px 8px 12px;
+  flex-shrink: 0;
+}
+.search-scope button {
+  font-size: 10px;
+  margin-left: auto;
+  padding: 0;
+  text-decoration: underline;
+}
+.search-scope small {
+  flex-basis: 100%;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.search-result .note-open {
+  padding-right: 38px;
+  padding-bottom: 13px;
+}
+.search-result .note-pin {
+  top: 18px;
+  right: 32px;
+}
+.search-result .note-delete {
+  top: 18px;
+}
+.search-result .note-open > div {
+  padding-right: 27px;
+}
+.search-result p {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  margin: 7px 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.result-context {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+mark {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+.search-hit {
+  background: var(--accent-bg);
+  border-radius: 3px;
+}
+.bulk-move {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 7px 10px;
+}
+.bulk-move select {
+  max-width: 145px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px;
+  font: inherit;
+}
+.note-select {
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  width: 16px;
+  height: 16px;
+}
+.note-card.selectable .note-open {
+  padding-left: 34px;
+  padding-right: 12px;
+}
+.note-location {
+  display: flex;
+  width: fit-content;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0;
+  margin: -20px 0 20px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.note-location:hover {
+  color: var(--accent);
+}
+.import-modal {
+  width: 620px;
+}
+.import-dropzone {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 1px dashed var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-radius: 9px;
+  padding: 30px 18px;
+  gap: 12px;
+  margin: 22px 0;
+}
+.import-dropzone strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.import-dropzone span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.import-divider {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: var(--quiet);
+  margin: 24px 0 14px;
+}
+.import-field {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 18px 0;
+}
+.import-field input,
+.import-field textarea,
+.import-field select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--side);
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-top: 8px;
+}
+.import-field textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.import-field textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.import-preview {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.import-preview-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.import-preview-row > input {
+  margin-top: 4px;
+}
+.import-preview-row > svg {
+  color: var(--accent);
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.import-preview-row > span {
+  min-width: 0;
+}
+.import-preview-row strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.import-preview-row small {
+  display: block;
+  color: var(--quiet);
+  font-size: 11px;
+  line-height: 1.7;
+  margin-top: 4px;
+}
+.import-preview-row p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 7px 0 0;
+  overflow-wrap: anywhere;
+}
+.import-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+}
+.import-footer > button:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.import-errors {
+  background: var(--accent-bg);
+  color: var(--danger);
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .library-nav button {
+    min-height: 40px;
+  }
+  .folder-name {
+    min-height: 40px;
+  }
+  .folder-list {
+    max-height: 160px;
+  }
+  .folder-row > .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+  .import-footer {
+    flex-direction: column-reverse;
+  }
+  .search-result .note-open {
+    padding-right: 48px;
+  }
+  .search-result .note-open > div {
+    padding-right: 36px;
+  }
+  .search-result .note-pin {
+    top: 24px;
+    right: 44px;
+  }
+  .search-result .note-delete {
+    top: 24px;
+  }
+}
