@@ -97,6 +97,7 @@ type Props = {
   onOpen: (id: string, query?: string) => void;
   onPatch: (note: Note, patch: Partial<Note>) => void;
   onDelete: (note: Note) => void;
+  onBulkDelete: (ids: string[]) => void;
   onMove: (ids: string[], folderId: string | null) => void;
   onFolder: (kind: "create" | "rename" | "delete", folder?: FolderType) => void;
   onImport: () => void;
@@ -111,6 +112,7 @@ export function LibraryPanel({
   onOpen,
   onPatch,
   onDelete,
+  onBulkDelete,
   onMove,
   onFolder,
   onImport,
@@ -438,9 +440,32 @@ export function LibraryPanel({
               </option>
             ))}
           </select>
+          {selected.length > 0 && view.startsWith("folder:") && !searching && (
+            <button
+              className="bulk-delete"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Move ${selected.length} selected ${selected.length === 1 ? "note" : "notes"} to Trash?`,
+                  )
+                ) {
+                  onBulkDelete(selected);
+                  setSelected([]);
+                  setSelecting(false);
+                }
+              }}
+            >
+              Delete
+            </button>
+          )}
         </div>
       )}
-      <div className="note-list">
+      <div
+        className={
+          "note-list" +
+          (!searching && view.startsWith("folder:") ? " folder-notes" : "")
+        }
+      >
         {notes.map((n) => (
           <div
             className={

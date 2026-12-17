@@ -1599,7 +1599,7 @@ nav button:hover {
   outline-offset: 2px;
 }
 .note-open {
-  padding: 11px 68px 11px 12px;
+  padding: 7px 62px 7px 8px;
 }
 .note-open > div {
   line-height: 1.4;
@@ -1609,7 +1609,7 @@ nav button:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   line-height: 1.4;
   -webkit-line-clamp: unset;
 }
@@ -1645,7 +1645,7 @@ nav button:hover {
 }
 @media (max-width: 760px) {
   .note-open {
-    padding: 12px 88px 12px 12px;
+    padding: 8px 88px 8px 8px;
   }
   .note-pin {
     right: 45px;
@@ -1672,12 +1672,15 @@ nav button:hover {
 
 /* Reveal actions for the row under the pointer, or keyboard focus. */
 @media (hover: hover) and (pointer: fine) {
-  .note-pin {
+  .note-pin,
+  .note-delete {
     opacity: 0;
     pointer-events: none;
   }
   .note-card:hover .note-pin,
-  .note-card:has(:focus-visible) .note-pin {
+  .note-card:hover .note-delete,
+  .note-card:has(:focus-visible) .note-pin,
+  .note-card:has(:focus-visible) .note-delete {
     opacity: 1;
     pointer-events: auto;
   }
@@ -1803,6 +1806,7 @@ nav button:hover {
   color: var(--muted);
 }
 .note-list {
+  margin-left: 11px;
   min-height: 110px;
 }
 .bring-notes {
@@ -2132,4 +2136,28 @@ select:focus-visible {
   .search-result .note-delete {
     top: 24px;
   }
+}
+
+/* Keep date controls within the filter panel and folder contents visually nested. */
+.date-range {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.date-range label {
+  min-width: 0;
+}
+.search-filters input[type="date"] {
+  box-sizing: border-box;
+}
+.folder-notes {
+  margin-left: 11px;
+}
+.bulk-move {
+  flex-wrap: wrap;
+}
+.bulk-delete {
+  color: var(--text);
+  font: inherit;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }

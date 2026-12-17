@@ -277,6 +277,15 @@ function App() {
         "aria-multiline": "true",
         spellcheck: "true",
       },
+      handleKeyDown: (_view, event): boolean => {
+        if (event.key !== "Tab" || !editor?.isActive("bulletList"))
+          return false;
+        const handled: boolean = event.shiftKey
+          ? editor.commands.liftListItem("listItem")
+          : editor.commands.sinkListItem("listItem");
+        if (handled) event.preventDefault();
+        return handled;
+      },
       handleClick: (_view, _pos, event) => {
         const anchor = (event.target as HTMLElement).closest("a");
         if (anchor?.getAttribute("href")?.startsWith("#note/")) {
@@ -379,10 +388,13 @@ function App() {
   function bulletAction() {
     if (!editor) return;
     if (editor.isActive("bulletList")) {
-      if (!editor.chain().focus().sinkListItem("listItem").run())
-        setNotice(
-          "To nest this bullet, add a bullet before it to use as its parent.",
-        );
+      while (
+        editor.isActive("bulletList") &&
+        editor.commands.liftListItem("listItem")
+      ) {
+        // Lift through each nesting level until the selection is plain text.
+      }
+      editor.commands.focus();
     } else editor.chain().focus().toggleBulletList().run();
   }
   function openExternalLink() {
@@ -887,6 +899,27 @@ function App() {
             onOpen={openNote}
             onPatch={patch}
             onDelete={deleteNote}
+            onBulkDelete={(ids) => {
+              const chosen = new Set(ids);
+              update((w) => ({
+                ...w,
+                notes: w.notes.map((n) =>
+                  chosen.has(n.id) && !n.trashed
+                    ? { ...n, trashed: true, updatedAt: Date.now() }
+                    : n,
+                ),
+              }));
+              if (activeRef.current && chosen.has(activeRef.current)) {
+                const next = ref.current.notes.find(
+                  (n) => !n.trashed && !n.archived && !chosen.has(n.id),
+                );
+                openNote(next?.id || null);
+              }
+              setUndoDelete(null);
+              setNotice(
+                `${ids.length} ${ids.length === 1 ? "note" : "notes"} moved to Trash.`,
+              );
+            }}
             onMove={move}
             onFolder={showFolder}
             onImport={startImport}

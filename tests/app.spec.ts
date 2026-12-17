@@ -218,6 +218,7 @@ test("individual delete preserves other notes and can be undone", async ({
   await page
     .getByRole("textbox", { name: "Note title" })
     .fill("Keep this note");
+  await page.locator(".note-card").filter({ hasText: "Idea → plan" }).hover();
   await page
     .getByRole("button", { name: "Delete note: Idea → plan", exact: true })
     .click();
@@ -241,6 +242,7 @@ test("individual delete preserves other notes and can be undone", async ({
   await expect(page.locator(".note-card")).toHaveCount(1);
   await page.getByRole("button", { name: "Trash", exact: true }).click();
   await expect(page.locator(".note-card")).toHaveCount(1);
+  await page.locator(".note-card").filter({ hasText: "Idea → plan" }).hover();
   await page
     .getByRole("button", { name: "Restore note: Idea → plan", exact: true })
     .click();
@@ -280,26 +282,23 @@ test("formatting buttons update immediately and preserve the writing selection",
   await expect(body.locator("blockquote")).toHaveCount(0);
 });
 
-test("repeated bullet clicks nest instead of removing the list", async ({
-  page,
-}) => {
+test("bullet toggle and keyboard indentation", async ({ page }) => {
   await page.goto("/");
   const body = page.getByRole("textbox", { name: "Note content" });
   const bullet = page.getByRole("button", { name: "Bullet list", exact: true });
   await body.click();
   await bullet.click();
   await page.keyboard.type("Parent");
-  await bullet.click();
-  await expect(body.locator("ul")).toHaveCount(1);
-  await expect(page.locator(".toast")).toContainText("parent");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Child");
-  await bullet.click();
+  await page.keyboard.press("Tab");
   await expect(body.locator("ul > li > ul > li")).toHaveText("Child");
-  await expect(bullet).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Outdent bullet" }).click();
-  await expect(body.locator(":scope > ul > li")).toHaveCount(2);
+  await page.keyboard.press("Shift+Tab");
   await expect(body.locator("ul ul")).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await bullet.click();
+  await expect(body.locator("ul ul")).toHaveCount(0);
+  await expect(body.locator(":scope > p").first()).toHaveText("Child");
 });
 
 test("external links have titles, URL previews, safe navigation and URL copying", async ({
@@ -491,4 +490,25 @@ test("turning off an existing template heading preserves its text and starts nor
   const body = page.getByRole("textbox", { name: "Note content" });
   await expect(body.locator(".inline-heading").first()).toHaveText("The idea");
   await expect(body.locator("p").first()).toContainText("normal");
+});
+
+
+test("folder bulk delete moves only selected notes to Trash", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create folder" }).click();
+  await page.getByRole("textbox", { name: /folder name/i }).fill("Projects");
+  await page.getByRole("button", { name: "Create folder", exact: true }).last().click();
+  await page.getByRole("button", { name: "New thought" }).click();
+  await page.getByRole("textbox", { name: "Note title" }).fill("Remove me");
+  await page.getByRole("button", { name: "New thought" }).click();
+  await page.getByRole("textbox", { name: "Note title" }).fill("Keep me");
+  await page.getByRole("button", { name: "Select notes to move" }).click();
+  await page.getByRole("checkbox", { name: "Select note: Remove me" }).check();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.locator(".note-card")).toHaveCount(1);
+  await expect(page.locator(".note-card")).toContainText("Keep me");
+  await expect(page.getByRole("button", { name: "Select notes to move" })).toBeVisible();
+  await page.getByRole("button", { name: "Trash", exact: true }).click();
+  await expect(page.locator(".note-card")).toContainText("Remove me");
 });
