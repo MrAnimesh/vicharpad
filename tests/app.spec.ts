@@ -707,3 +707,18 @@ test("select all and deselect all follow the current note list", async ({ page }
   await expect(page.getByRole("checkbox", { name: "Select note: First idea" })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Select note: Second idea" })).not.toBeChecked();
 });
+
+test("Library section collapses independently and remembers its state", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Pinned/ }).click();
+  const toggle = page.getByRole("button", { name: "Toggle Library section" });
+  await toggle.click();
+  await expect(toggle).toContainText("Pinned");
+  await expect(page.getByRole("navigation", { name: "Library views" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "FOLDERS", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(page.getByRole("button", { name: /^All notes/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Trash/ })).toBeVisible();
+});

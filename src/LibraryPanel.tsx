@@ -120,6 +120,20 @@ export function LibraryPanel({
   onImport,
   onExpand,
 }: Props) {
+  const [libraryExpanded, setLibraryExpanded] = useState(() => {
+    try { return localStorage.getItem("luma.library.expanded") !== "false"; }
+    catch { return true; }
+  });
+  const toggleLibrary = () => {
+    const next = !libraryExpanded;
+    setLibraryExpanded(next);
+    try { localStorage.setItem("luma.library.expanded", String(next)); } catch { /* Keep navigation usable when storage is unavailable. */ }
+  };
+  const libraryViews = [
+    ["all", "All notes", FileText], ["inbox", "Inbox", Inbox],
+    ["continue", "Continue", Clock3], ["pinned", "Pinned", Pin],
+    ["archive", "Archive", Archive], ["trash", "Trash", Trash2],
+  ] as const;
   const [expanded, setExpanded] = useState(true),
     [filterOpen, setFilterOpen] = useState(false),
     [filters, setFilters] = useState(clearFilters),
@@ -147,6 +161,7 @@ export function LibraryPanel({
     onQuery("");
   }, [view]);
   const searching = !!query.trim() || hasFilters(filters);
+  const activeLibraryLabel = searching ? "Search" : libraryViews.find(([id]) => id === view)?.[1];
   const notes = searching
     ? searchNotes(w.notes, query, filters)
     : browseNotes(w, view);
@@ -330,18 +345,17 @@ export function LibraryPanel({
           )}
         </div>
       )}
-      <nav className="library-nav">
-        {(
-          [
-            ["all", "All notes", FileText],
-            ["inbox", "Inbox", Inbox],
-            ["continue", "Continue", Clock3],
-            ["pinned", "Pinned", Pin],
-            ["archive", "Archive", Archive],
-          ] as const
-        ).map(([id, name, Icon]) => (
+      <div className="folders-heading library-section-heading">
+        <button onClick={toggleLibrary} aria-expanded={libraryExpanded} aria-label="Toggle Library section">
+          {libraryExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          LIBRARY{!libraryExpanded && activeLibraryLabel ? ` · ${activeLibraryLabel}` : ""}
+        </button>
+      </div>
+      {libraryExpanded && <nav className="library-nav" aria-label="Library views">
+        {libraryViews.map(([id, name, Icon]) => (
           <button
             key={id}
+            aria-label={id === "trash" ? "Trash" : undefined}
             className={!searching && view === id ? "selected" : ""}
             onClick={() => changeView(id)}
             onDragOver={id === "inbox" ? (e) => e.preventDefault() : undefined}
@@ -352,7 +366,7 @@ export function LibraryPanel({
             <span>{browseNotes(w, id).length}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
       <div className="folders-heading">
         <button onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
           {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

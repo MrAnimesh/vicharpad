@@ -2450,3 +2450,6 @@ select:focus-visible {
 .bulk-actions .menu-label { display: block; padding: 8px 10px; }
 
 .bulk-select-all { color: var(--accent); font-size: 11px; padding: 4px; margin-left: auto; }
+
+.library-section-heading { margin-top: 12px; }
+.library-section-heading > button:first-child { text-align: left; line-height: 1.5; }

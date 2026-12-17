@@ -1040,13 +1040,6 @@ function App() {
             <ArrowUpRight size={16} />
           </button>
           <div className="sidebar-footer">
-            <button
-              onClick={() => setView("trash")}
-              className={view === "trash" ? "selected" : ""}
-            >
-              <Trash2 size={16} />
-              Trash
-            </button>
             {iconButton(Settings, "Settings", () => setModal("settings"))}
           </div>
           <div className="local-indicator">
