@@ -749,7 +749,7 @@ test("reading mode is read-only and remembers reading position", async ({ page }
   await expect(body).toContainText("Thought 99");
 });
 
-test("homepage introduces Luma and opens the editor on mobile and desktop", async ({ page }) => {
+test("homepage introduces Pagekind and opens the editor on mobile and desktop", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Little thoughts.");
   await expect(page.getByText("Your notes stay in this browser.")).toBeVisible();
@@ -762,4 +762,15 @@ test("homepage introduces Luma and opens the editor on mobile and desktop", asyn
   await page.waitForTimeout(600);
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue("From the homepage");
+});
+
+
+test("Pagekind branding links home without losing existing notes", async ({ page }) => {
+  await page.goto("/#editor");
+  await page.getByRole("textbox", { name: "Note title" }).fill("Keep my notes");
+  await page.getByRole("link", { name: "Pagekind home" }).click();
+  await expect(page).toHaveTitle("Pagekind — room to think");
+  await expect(page.locator(".home-nav .home-brand")).toContainText("pagekind");
+  await page.getByRole("link", { name: "Open editor", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue("Keep my notes");
 });

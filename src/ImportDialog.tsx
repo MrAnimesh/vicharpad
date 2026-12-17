@@ -80,7 +80,7 @@ export function ImportDialog({
         <>
           <p className="muted">
             Gather scattered thoughts into one searchable library. Choose text,
-            Markdown, or Luma backup files.
+            Markdown, or Pagekind backup files.
           </p>
           <input
             hidden
@@ -104,7 +104,7 @@ export function ImportDialog({
             <strong>
               {busy ? "Reading your notes…" : "Choose files or drop them here"}
             </strong>
-            <span>.txt · .md · Luma .json</span>
+            <span>.txt · .md · Pagekind .json</span>
           </button>
           <div className="import-divider">OR PASTE A THOUGHT</div>
           <label className="import-field">
@@ -189,7 +189,7 @@ export function ImportDialog({
                 <span>
                   <strong>{label(n)}</strong>
                   <small>
-                    {n.source?.filename || "Luma backup"}
+                    {n.source?.filename || "Pagekind backup"}
                     {duplicateIds.has(n.id)
                       ? " · Exact duplicate — select to keep another copy"
                       : ""}

@@ -242,7 +242,7 @@ export function parseWorkspace(raw: string): Workspace {
       typeof w.preferences.lastNote === "string"
     )
   )
-    throw new Error("This is not a supported Luma backup.");
+    throw new Error("This is not a supported Pagekind backup.");
   if (w.preferences.fontSize === undefined) w.preferences.fontSize = 18;
   if (!(FONT_SIZES as readonly number[]).includes(w.preferences.fontSize))
     throw new Error("The backup contains an invalid font size.");

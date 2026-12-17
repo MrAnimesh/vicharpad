@@ -671,8 +671,8 @@ function App() {
   useEffect(() => {
     const flush = () => save();
     const hash = () => {
-      if (location.hash === "#editor" || location.hash.startsWith("#note/"))
-        openNote(location.hash.startsWith("#note/") ? location.hash.slice(6) : null);
+      if (location.hash.startsWith("#note/"))
+        openNote(location.hash.slice(6));
     };
     const stopObserving = repository.observe(
       (incoming) => {
@@ -850,7 +850,7 @@ function App() {
   }
   async function exportAll() {
     download(
-      "luma-backup-" + new Date().toISOString().slice(0, 10) + ".json",
+      "pagekind-backup-" + new Date().toISOString().slice(0, 10) + ".json",
       await repository.export(ref.current),
     );
     setNotice("Workspace backup downloaded.");
@@ -1021,10 +1021,10 @@ function App() {
       />
       {!focus && sidebar && (
         <aside className="sidebar">
-          <a className="brand" href="#" aria-label="Luma home" onClick={() => save()}>
+          <a className="brand" href="#" aria-label="Pagekind home" onClick={() => save()}>
             <span className="brand-mark">✳</span>
             <span>
-              luma<span className="brand-dot">.</span>
+              pagekind<span className="brand-dot">.</span>
             </span>
             <span className="edition">PERSONAL SPACE</span>
           </a>
@@ -1225,7 +1225,7 @@ function App() {
                 </span>
                 <button
                   onClick={() =>
-                    download("luma-recovery.txt", corrupt, "text/plain")
+                    download("pagekind-recovery.txt", corrupt, "text/plain")
                   }
                 >
                   Download original
@@ -2181,7 +2181,7 @@ function App() {
                   current appearance.
                 </p>
                 <div className="settings-brand">
-                  <span className="brand-mark">✳</span> luma.{" "}
+                  <span className="brand-mark">✳</span> pagekind.{" "}
                   <span>Made for a clearer mind.</span>
                 </div>
               </>
@@ -2275,12 +2275,16 @@ function App() {
 function Site() {
   const isEditor = () => location.hash === "#editor" || location.hash.startsWith("#note/");
   const [editing, setEditing] = useState(isEditor);
+  const [editorOpened, setEditorOpened] = useState(isEditor);
   useEffect(() => {
-    const route = () => { setEditing(isEditor()); };
+    const route = () => { const next = isEditor(); setEditing(next); if (next) setEditorOpened(true); };
     window.addEventListener("hashchange", route);
     return () => window.removeEventListener("hashchange", route);
   }, []);
-  return editing ? <App /> : <HomePage />;
+  return <>
+    {editorOpened && <div style={{ display: editing ? "contents" : "none" }}><App /></div>}
+    {!editing && <HomePage />}
+  </>;
 }
 repository
   .load()

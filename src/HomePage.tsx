@@ -4,8 +4,8 @@ import "./home.css";
 export function HomePage() {
   return <div className="home">
     <nav className="home-nav" aria-label="Main navigation">
-      <a className="home-brand" href="#"><Feather size={25} /> luma<span>A SPACE TO THINK</span></a>
-      <div><a className="home-nav-detail" href="#possibilities">Why Luma</a><a className="home-nav-detail" href="#features">What’s inside</a><a className="home-nav-cta" href="#editor">Open editor <ArrowUpRight size={16} /></a></div>
+      <a className="home-brand" href="#"><Feather size={25} /> pagekind<span>A SPACE TO THINK</span></a>
+      <div><a className="home-nav-detail" href="#possibilities">Why Pagekind</a><a className="home-nav-detail" href="#features">What’s inside</a><a className="home-nav-cta" href="#editor">Open editor <ArrowUpRight size={16} /></a></div>
     </nav>
     <main>
       <section className="home-hero">
@@ -17,7 +17,7 @@ export function HomePage() {
           <span className="home-caption">No signup. No setup. Just your next thought.</span>
           <div className="home-hero-foot"><span>01 / CAPTURE</span><span>02 / CONNECT</span><span>03 / CREATE</span></div>
         </div>
-        <div className="home-preview" aria-label="Illustrative preview of a Luma note">
+        <div className="home-preview" aria-label="Illustrative preview of a Pagekind note">
           <div className="home-preview-top"><Feather size={17} /><span>My little corner</span><span className="home-saved"><Check size={12} /> Saved locally</span></div>
           <div className="home-preview-body">
             <span className="home-preview-label">A THOUGHT IN PROGRESS</span>
@@ -38,7 +38,7 @@ export function HomePage() {
       <section className="home-philosophy" id="possibilities">
         <span className="home-kicker">LESS SCATTER. MORE SPACE.</span>
         <h2>Your ideas deserve more<br />than another forgotten tab.</h2>
-        <p>A note is often the start of something. Luma brings writing, organizing, and connecting into one quiet place—so you can spend more time with your ideas.</p>
+        <p>A note is often the start of something. Pagekind brings writing, organizing, and connecting into one quiet place—so you can spend more time with your ideas.</p>
         <div className="home-benefits">
           {[[Folder, "Find your way back.", "Give related thoughts a home with folders. Pin the important ones. Search when the right words come back to you."], [Link2, "Let one idea lead to another.", "Connect notes and explore a thought in its own space. Follow the connection, then return to where you started."], [BookOpen, "See your words differently.", "Settle into focus mode to write. Switch to reading mode to revisit your work with a fresh pair of eyes."]].map(([Icon, title, description]) => {
             const BenefitIcon = Icon as typeof Folder;
@@ -58,6 +58,6 @@ export function HomePage() {
       <section className="home-storage"><ShieldCheck size={28} /><div><h3>Your notes stay in this browser.</h3><p>No account required. Notes are saved locally on this device; cloud sync isn’t available yet. Clearing browser data can erase them, so export a backup regularly. You can import it again whenever you need.</p></div><span>LOCAL FIRST<br />YOURS TO KEEP</span></section>
       <section className="home-final"><span className="home-kicker">A BLANK PAGE. A FRESH POSSIBILITY.</span><h2>Give your next thought<br /><em>a little room.</em></h2><a className="home-primary" href="#editor">Open the editor <ArrowRight size={18} /></a><p>Start small. See what grows.</p></section>
     </main>
-    <footer className="home-footer"><span className="home-brand"><Feather size={19} /> luma</span><span>A little space for your next big thought.</span><span>PUBLIC BETA · MADE FOR THINKING</span></footer>
+    <footer className="home-footer"><span className="home-brand"><Feather size={19} /> pagekind</span><span>A little space for your next big thought.</span><span>PUBLIC BETA · MADE FOR THINKING</span></footer>
   </div>;
 }

@@ -1,4 +1,4 @@
-# Luma
+# Pagekind
 
 A little space for your next big thought. A responsive, local-only notepad built with React, TypeScript, Vite, and Tiptap.
 
@@ -28,7 +28,7 @@ Create a public GitHub repository, push this project to its `main` branch, and s
 
 ## Your data
 
-Notes are stored in `localStorage` under `luma.workspace.v1`. Settings provides JSON export, and “Bring your notes” previews text, Markdown, pasted text, and Luma JSON imports. Exact duplicates are deselected by default; selected imports add copies and remap internal links without replacing existing notes or appearance preferences. Existing version 1 workspaces migrate to version 2 in the same storage key. Keep backups: clearing browser storage removes notes. Different browsers, devices, and site origins have separate workspaces. Local notes are not encrypted. There is no cloud sync, analytics, or AI processing.
+Notes are stored in `localStorage` under `luma.workspace.v1`. Settings provides JSON export, and “Bring your notes” previews text, Markdown, pasted text, and Pagekind JSON imports. Exact duplicates are deselected by default; selected imports add copies and remap internal links without replacing existing notes or appearance preferences. Existing version 1 workspaces migrate to version 2 in the same storage key. Keep backups: clearing browser storage removes notes. Different browsers, devices, and site origins have separate workspaces. Local notes are not encrypted. There is no cloud sync, analytics, or AI processing.
 
 Selecting text exposes “Shape this thought”: convert paragraphs to tasks, copy a selection into a linked note, or create a decision template. Extraction retains original text. Editor undo removes the inserted link; the created note remains independently recoverable in the library.
 
