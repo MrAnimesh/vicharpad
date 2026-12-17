@@ -643,3 +643,22 @@ test("note actions close on outside click", async ({ page }) => {
   await actions.click();
   await expect(page.getByRole("button", { name: "Pin note", exact: true })).toBeHidden();
 });
+
+
+test("formatting stays visible in long notes and focus hides the header", async ({ page }) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await body.fill(Array.from({ length: 100 }, (_, i) => `Line ${i}`).join("\n"));
+  const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator(".writing-scroll").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(toolbar).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Bold", exact: true })).toBeInViewport();
+  }
+  await page.getByRole("button", { name: "Focus", exact: true }).click();
+  await expect(page.locator(".topbar")).toBeHidden();
+  await expect(toolbar).toBeInViewport();
+  await page.getByRole("button", { name: "Exit focus", exact: true }).click();
+  await expect(page.locator(".topbar")).toBeVisible();
+});

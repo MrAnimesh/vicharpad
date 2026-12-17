@@ -455,6 +455,10 @@ nav button:hover {
   color: var(--quiet);
 }
 .editor-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1126,7 +1130,6 @@ nav button:hover {
   }
   .editor-toolbar {
     gap: 0;
-    position: relative;
   }
   .editor-toolbar .icon-button {
     width: 27px;
@@ -2418,4 +2421,11 @@ select:focus-visible {
   font-size: 11px;
   color: var(--muted);
   padding: 4px 2px;
+}
+
+.is-focused .topbar {
+  display: none;
+}
+.writing-scroll {
+  scroll-padding-top: 120px;
 }

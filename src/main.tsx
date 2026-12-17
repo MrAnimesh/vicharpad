@@ -1068,6 +1068,7 @@ function App() {
             </span>
             <button
               className={"focus-button " + (focus ? "active" : "")}
+              aria-label={focus ? "Exit focus" : "Focus"}
               onClick={() => setFocus((v) => !v)}
             >
               {focus ? <Minimize2 size={16} /> : <Expand size={16} />}
@@ -1363,6 +1364,7 @@ function App() {
                       e.preventDefault();
                   }}
                 >
+                  {focus && iconButton(Minimize2, "Exit focus", () => setFocus(false))}
                   {iconButton(
                     Bold,
                     "Bold",
