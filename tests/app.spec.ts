@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 test("capture, persist, extract and restore a thought", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page
     .getByRole("textbox", { name: "Note title" })
     .fill("An idea worth keeping");
@@ -31,7 +31,7 @@ test("capture, persist, extract and restore a thought", async ({ page }) => {
 });
 test("mobile capture and templates", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: "Grow an idea" }).click();
   await expect(
     page.getByRole("textbox", { name: "Note content" }),
@@ -52,7 +52,7 @@ test("mobile capture and templates", async ({ page }) => {
   );
 });
 test("invalid stored data remains recoverable", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.evaluate(() =>
     localStorage.setItem("luma.workspace.v1", "broken-json"),
   );
@@ -65,7 +65,7 @@ test("invalid stored data remains recoverable", async ({ page }) => {
   ).toBe("broken-json");
 });
 test("quota failure keeps content and offers backup", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.evaluate(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException("Full", "QuotaExceededError");
@@ -84,7 +84,7 @@ test("quota failure keeps content and offers backup", async ({ page }) => {
 test("backup export and import retain independent linked copies", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: "Grow an idea" }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const downloaded = page.waitForEvent("download");
@@ -103,7 +103,7 @@ test("backup export and import retain independent linked copies", async ({
 test("conflicting tab changes preserve local copies and subsequent edits", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("textbox", { name: "Note title" }).fill("Local draft");
   await page.evaluate(() => {
     const incoming = {
@@ -148,7 +148,7 @@ test("conflicting tab changes preserve local copies and subsequent edits", async
 });
 
 test("search and edit a 500-note workspace", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.evaluate(() => {
     const notes = Array.from({ length: 500 }, (_, i) => ({
       id: String(i),
@@ -196,7 +196,7 @@ test("search and edit a 500-note workspace", async ({ page }) => {
 test("command palette supports keyboard search and returns focus", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("textbox", { name: "Note title" }).focus();
   await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByPlaceholder("Search notes and actions…");
@@ -212,7 +212,7 @@ test("command palette supports keyboard search and returns focus", async ({
 test("individual delete preserves other notes and can be undone", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: "Grow an idea" }).click();
   await page.getByRole("button", { name: "New thought", exact: false }).click();
   await page
@@ -251,7 +251,7 @@ test("individual delete preserves other notes and can be undone", async ({
 test("formatting buttons update immediately and preserve the writing selection", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   const bold = page.getByRole("button", { name: "Bold", exact: true });
   const italic = page.getByRole("button", { name: "Italic", exact: true });
@@ -282,7 +282,7 @@ test("formatting buttons update immediately and preserve the writing selection",
 });
 
 test("bullet toggle and keyboard indentation", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   const bullet = page.getByRole("button", { name: "Bullet list", exact: true });
   await body.click();
@@ -303,7 +303,7 @@ test("bullet toggle and keyboard indentation", async ({ page }) => {
 test("external links have titles, URL previews, safe navigation and URL copying", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   await body.fill("Read the guide");
   await page.keyboard.press("ControlOrMeta+a");
@@ -365,7 +365,7 @@ test("external links have titles, URL previews, safe navigation and URL copying"
 test("writing size persists and visible pins organize compact note rows", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page
     .getByRole("textbox", { name: "Note title" })
     .fill("A note to keep close");
@@ -411,7 +411,7 @@ test("writing size persists and visible pins organize compact note rows", async 
 test("font size changes only selected characters and future typing", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   await body.fill("Alpha beta gamma");
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
@@ -441,7 +441,7 @@ test("font size changes only selected characters and future typing", async ({
 test("heading can turn off mid-paragraph without changing earlier heading text", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   await body.click();
   await page
@@ -475,7 +475,7 @@ test("heading can turn off mid-paragraph without changing earlier heading text",
 test("turning off an existing template heading preserves its text and starts normal typing", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: "Grow an idea" }).click();
   const section = page.getByRole("heading", { name: "The idea", exact: true });
   await section.click();
@@ -489,7 +489,7 @@ test("turning off an existing template heading preserves its text and starts nor
 
 
 test("folder bulk delete moves only selected notes to Trash", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: "Create folder" }).click();
   await page.getByRole("textbox", { name: /folder name/i }).fill("Projects");
   await page.getByRole("button", { name: "Create folder", exact: true }).last().click();
@@ -511,7 +511,7 @@ test("folder bulk delete moves only selected notes to Trash", async ({ page }) =
 
 
 test("expanded library opens a note and returns to writing", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: "Grow an idea" }).click();
   await page.getByRole("button", { name: "Browse library" }).click();
   const library = page.getByRole("dialog", { name: "Browse library" });
@@ -526,7 +526,7 @@ test("expanded library opens a note and returns to writing", async ({ page }) =>
 });
 
 test("connected notes return to their source reading position", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.evaluate(() => {
     const base = { createdAt: Date.now(), updatedAt: Date.now(), pinned: false, archived: false, trashed: false };
     const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -549,7 +549,7 @@ test("connected notes return to their source reading position", async ({ page })
 });
 
 test("highlighter applies red immediately, changes color, and persists", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   await expect(body).toHaveCSS("font-size", "18px");
   await body.fill("one gentle thought");
@@ -588,7 +588,7 @@ test("highlighter applies red immediately, changes color, and persists", async (
 });
 
 test("new paragraphs start at the default writing size", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   const size = page.getByRole("combobox", { name: "Writing font size" });
   await body.click();
@@ -610,7 +610,7 @@ test("new paragraphs start at the default writing size", async ({ page }) => {
 
 
 test("new paragraphs use 18px with an older saved font preference", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("textbox", { name: "Note title" }).fill("Older workspace");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("luma.workspace.v1"))).not.toBeNull();
   await page.evaluate(() => {
@@ -631,7 +631,7 @@ test("new paragraphs use 18px with an older saved font preference", async ({ pag
 
 
 test("note actions close on outside click", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("textbox", { name: "Note title" }).fill("A thought");
   const actions = page.getByRole("button", { name: "Note actions" });
   await expect(page.getByRole("button", { name: "Pin current note" })).toHaveCount(0);
@@ -647,7 +647,7 @@ test("note actions close on outside click", async ({ page }) => {
 
 
 test("formatting stays visible in long notes and focus hides the header", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   await body.fill(Array.from({ length: 100 }, (_, i) => `Line ${i}`).join("\n"));
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
@@ -665,7 +665,7 @@ test("formatting stays visible in long notes and focus hides the header", async 
 });
 
 test("selected text colors persist and can be reset", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   const body = page.getByRole("textbox", { name: "Note content" });
   await body.fill("Color this only");
   await body.locator("p").evaluate(el => {
@@ -693,7 +693,7 @@ test("selected text colors persist and can be reset", async ({ page }) => {
 
 
 test("select all and deselect all follow the current note list", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("textbox", { name: "Note title" }).fill("First idea");
   await page.getByRole("button", { name: "New thought", exact: false }).click();
   await page.getByRole("textbox", { name: "Note title" }).fill("Second idea");
@@ -709,7 +709,7 @@ test("select all and deselect all follow the current note list", async ({ page }
 });
 
 test("Library section collapses independently and remembers its state", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("button", { name: /^Pinned/ }).click();
   const toggle = page.getByRole("button", { name: "Toggle Library section" });
   await toggle.click();
@@ -724,7 +724,7 @@ test("Library section collapses independently and remembers its state", async ({
 });
 
 test("reading mode is read-only and remembers reading position", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await page.getByRole("textbox", { name: "Note title" }).fill("A chapter");
   const body = page.getByRole("textbox", { name: "Note content" });
   await body.fill(Array.from({ length: 100 }, (_, i) => `Thought ${i}`).join("\n"));
@@ -747,4 +747,19 @@ test("reading mode is read-only and remembers reading position", async ({ page }
   await page.keyboard.press("Escape");
   await expect(reader).toHaveCount(0);
   await expect(body).toContainText("Thought 99");
+});
+
+test("homepage introduces Luma and opens the editor on mobile and desktop", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Little thoughts.");
+  await expect(page.getByText("Your notes stay in this browser.")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole("link", { name: "Start writing", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Note content" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Note title" }).fill("From the homepage");
+  await page.getByRole("textbox", { name: "Note content" }).fill("An idea worth keeping");
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue("From the homepage");
 });

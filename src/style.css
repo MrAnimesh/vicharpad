@@ -2469,3 +2469,5 @@ select:focus-visible {
 .reading-content [data-font-size] { font-size: inherit !important; }
 .reading-content input { pointer-events: none; }
 @media (max-width: 480px) { .reading-controls { gap: 8px; padding: 10px 12px; } .reading-controls > span { display: none; } .reading-controls > button { margin-left: auto; } .reading-page { margin-top: 32px; } }
+
+.brand { color: var(--text); text-decoration: none; }

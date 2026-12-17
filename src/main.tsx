@@ -1,3 +1,4 @@
+import { HomePage } from "./HomePage";
 import { ReadingView } from "./ReadingView";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -669,10 +670,10 @@ function App() {
   }, [ws]);
   useEffect(() => {
     const flush = () => save();
-    const hash = () =>
-      openNote(
-        location.hash.startsWith("#note/") ? location.hash.slice(6) : null,
-      );
+    const hash = () => {
+      if (location.hash === "#editor" || location.hash.startsWith("#note/"))
+        openNote(location.hash.startsWith("#note/") ? location.hash.slice(6) : null);
+    };
     const stopObserving = repository.observe(
       (incoming) => {
         if (incoming.revision === baseline.current?.revision) return;
@@ -1020,13 +1021,13 @@ function App() {
       />
       {!focus && sidebar && (
         <aside className="sidebar">
-          <div className="brand">
+          <a className="brand" href="#" aria-label="Luma home" onClick={() => save()}>
             <span className="brand-mark">✳</span>
             <span>
               luma<span className="brand-dot">.</span>
             </span>
             <span className="edition">PERSONAL SPACE</span>
-          </div>
+          </a>
           <button className="new-note" onClick={() => newNote()}>
             <Plus size={18} /> New thought <span>＋</span>
           </button>
@@ -2271,6 +2272,16 @@ function App() {
     </div>
   );
 }
+function Site() {
+  const isEditor = () => location.hash === "#editor" || location.hash.startsWith("#note/");
+  const [editing, setEditing] = useState(isEditor);
+  useEffect(() => {
+    const route = () => { setEditing(isEditor()); };
+    window.addEventListener("hashchange", route);
+    return () => window.removeEventListener("hashchange", route);
+  }, []);
+  return editing ? <App /> : <HomePage />;
+}
 repository
   .load()
   .then((workspace) => {
@@ -2285,4 +2296,4 @@ repository
         ? error.raw
         : "Browser storage is unavailable.";
   })
-  .finally(() => createRoot(document.getElementById("root")!).render(<App />));
+  .finally(() => createRoot(document.getElementById("root")!).render(<Site />));
