@@ -9,6 +9,7 @@ import {
 import Link from "@tiptap/extension-link";
 import {
   CharacterSize,
+  SoftHighlight,
   InlineHeading,
   selectedFontSize,
   toggleInlineHeading,
@@ -48,6 +49,7 @@ import {
   Monitor,
   CheckSquare,
   Bold,
+  Highlighter,
   Italic,
   Heading2,
   List,
@@ -144,6 +146,9 @@ function App() {
   const [query, setQuery] = useState("");
   const [sidebar, setSidebar] = useState(true);
   const [mobileLibrary, setMobileLibrary] = useState(false);
+  const [connectionTrail, setConnectionTrail] = useState<
+    { id: string; scrollTop: number }[]
+  >([]);
   const [focus, setFocus] = useState(false);
   const [panel, setPanel] = useState<"templates" | "links" | null>(null);
   const [modal, setModal] = useState<
@@ -154,9 +159,11 @@ function App() {
     | "folder"
     | "move"
     | "import"
+    | "library"
     | null
   >(null);
   const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [shape, setShape] = useState(false);
   const [status, setStatus] = useState(
     corrupt ? "Couldn’t load workspace" : "Saved on this device",
@@ -167,6 +174,9 @@ function App() {
   const [conflict, setConflict] = useState<Workspace | null>(null);
   const [recovery, setRecovery] = useState(!!corrupt);
   const [selection, setSelection] = useState(false);
+  const [highlightOpen, setHighlightOpen] = useState(false);
+  const [highlightColor, setHighlightColor] = useState("red");
+  const highlightRef = useRef<HTMLDivElement>(null);
   const [palette, setPalette] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
@@ -239,6 +249,7 @@ function App() {
     extensions: [
       StarterKit.configure({ link: false }),
       CharacterSize,
+      SoftHighlight,
       InlineHeading,
       TitledLink.configure({
         openOnClick: false,
@@ -290,7 +301,7 @@ function App() {
         const anchor = (event.target as HTMLElement).closest("a");
         if (anchor?.getAttribute("href")?.startsWith("#note/")) {
           event.preventDefault();
-          openNote(anchor.getAttribute("href")!.slice(6));
+          openNote(anchor.getAttribute("href")!.slice(6), undefined, "follow");
           return true;
         }
         const href = anchor?.getAttribute("href");
@@ -350,8 +361,10 @@ function App() {
     selector: ({ editor: e }) => ({
       bold: e?.isActive("bold") || false,
       italic: e?.isActive("italic") || false,
+      highlight: e?.isActive("highlight") || false,
+      highlightColor: e?.getAttributes("highlight").color,
       heading: e?.isActive("inlineHeading") || e?.isActive("heading") || false,
-      fontSize: selectedFontSize(e, ref.current.preferences.fontSize),
+      fontSize: selectedFontSize(e, 18),
       bullet: e?.isActive("bulletList") || false,
       task: e?.isActive("taskList") || false,
       quote: e?.isActive("blockquote") || false,
@@ -359,6 +372,34 @@ function App() {
       link: e?.isActive("link") || false,
     }),
   });
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menu]);
+  useEffect(() => {
+    if (!highlightOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!highlightRef.current?.contains(event.target as Node))
+        setHighlightOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [highlightOpen]);
+  function applyHighlight(color: string, toggle = true) {
+    if (!editor) return;
+    syncWritingSelection();
+    const { empty, to } = editor.state.selection;
+    if (toggle && editor.isActive("highlight")) {
+      editor.chain().focus().unsetMark("highlight").run();
+    } else {
+      editor.chain().focus().setMark("highlight", { color }).run();
+    }
+    if (!empty) editor.commands.setTextSelection(to);
+  }
   function syncWritingSelection() {
     if (!editor) return;
     const selection = window.getSelection();
@@ -462,7 +503,26 @@ function App() {
       );
     }
   }
-  const openNote = (id: string | null, searchQuery?: string) => {
+  const openNote = (
+    id: string | null,
+    searchQuery?: string,
+    navigation?: "follow" | "back",
+  ) => {
+    if (
+      navigation === "follow" &&
+      id &&
+      activeRef.current &&
+      id !== activeRef.current
+    ) {
+      if (!ref.current.notes.some((n) => n.id === id && !n.trashed)) {
+        setNotice("That connected note is unavailable.");
+        return;
+      }
+      const scrollTop =
+        document.querySelector(".writing-scroll")?.scrollTop || 0;
+      const sourceId = activeRef.current;
+      setConnectionTrail((trail) => [...trail, { id: sourceId, scrollTop }]);
+    } else if (!navigation) setConnectionTrail([]);
     save();
     activeRef.current = id;
     setActive(id);
@@ -532,6 +592,21 @@ function App() {
         }
       });
   };
+  function backToConnection() {
+    const previous = connectionTrail[connectionTrail.length - 1];
+    if (!previous) return;
+    setConnectionTrail((trail) => trail.slice(0, -1));
+    if (!ref.current.notes.some((n) => n.id === previous.id && !n.trashed)) {
+      setNotice("The previous note is unavailable.");
+      return;
+    }
+    openNote(previous.id, undefined, "back");
+    requestAnimationFrame(() =>
+      document
+        .querySelector(".writing-scroll")
+        ?.scrollTo(0, previous.scrollTop),
+    );
+  }
   function newNote(type?: Template) {
     const n = makeNote(
       type ? templates[type].name : "",
@@ -861,12 +936,53 @@ function App() {
       <Icon size={18} />
     </button>
   );
+  const libraryPanel = (
+    <LibraryPanel
+      workspace={ws}
+      view={view}
+      onView={setView}
+      active={active}
+      query={query}
+      onQuery={setQuery}
+      onOpen={(id, search) => {
+        openNote(id, search);
+        if (modal === "library") setModal(null);
+      }}
+      onPatch={patch}
+      onDelete={deleteNote}
+      onBulkDelete={(ids) => {
+        const chosen = new Set(ids);
+        update((w) => ({
+          ...w,
+          notes: w.notes.map((n) =>
+            chosen.has(n.id) && !n.trashed
+              ? { ...n, trashed: true, updatedAt: Date.now() }
+              : n,
+          ),
+        }));
+        if (activeRef.current && chosen.has(activeRef.current)) {
+          const next = ref.current.notes.find(
+            (n) => !n.trashed && !n.archived && !chosen.has(n.id),
+          );
+          openNote(next?.id || null);
+        }
+        setUndoDelete(null);
+        setNotice(
+          `${ids.length} ${ids.length === 1 ? "note" : "notes"} moved to Trash.`,
+        );
+      }}
+      onMove={move}
+      onFolder={showFolder}
+      onImport={startImport}
+      onExpand={modal === "library" ? undefined : () => setModal("library")}
+    />
+  );
   return (
     <div
       className={`app ${focus ? "is-focused" : ""} ${!sidebar ? "sidebar-hidden" : ""} ${mobileLibrary ? "mobile-library" : ""}`}
       style={
         {
-          "--editor-font-size": `${ws.preferences.fontSize}px`,
+          "--editor-font-size": "18px",
         } as React.CSSProperties
       }
     >
@@ -889,41 +1005,7 @@ function App() {
           <button className="new-note" onClick={() => newNote()}>
             <Plus size={18} /> New thought <span>＋</span>
           </button>
-          <LibraryPanel
-            workspace={ws}
-            view={view}
-            onView={setView}
-            active={active}
-            query={query}
-            onQuery={setQuery}
-            onOpen={openNote}
-            onPatch={patch}
-            onDelete={deleteNote}
-            onBulkDelete={(ids) => {
-              const chosen = new Set(ids);
-              update((w) => ({
-                ...w,
-                notes: w.notes.map((n) =>
-                  chosen.has(n.id) && !n.trashed
-                    ? { ...n, trashed: true, updatedAt: Date.now() }
-                    : n,
-                ),
-              }));
-              if (activeRef.current && chosen.has(activeRef.current)) {
-                const next = ref.current.notes.find(
-                  (n) => !n.trashed && !n.archived && !chosen.has(n.id),
-                );
-                openNote(next?.id || null);
-              }
-              setUndoDelete(null);
-              setNotice(
-                `${ids.length} ${ids.length === 1 ? "note" : "notes"} moved to Trash.`,
-              );
-            }}
-            onMove={move}
-            onFolder={showFolder}
-            onImport={startImport}
-          />
+          {modal !== "library" && libraryPanel}
           <button
             className="template-card"
             onClick={() => setPanel(panel === "templates" ? null : "templates")}
@@ -954,6 +1036,11 @@ function App() {
       <main className="main">
         <header className="topbar">
           <div className="breadcrumbs">
+            {connectionTrail.length > 0 && (
+              <button className="connection-back" onClick={backToConnection}>
+                <ArrowLeft size={16} /> <span>Go back</span>
+              </button>
+            )}
             {iconButton(PanelLeft, "Toggle library", () => {
               if (innerWidth <= 760) {
                 setSidebar(true);
@@ -986,24 +1073,7 @@ function App() {
               {focus ? <Minimize2 size={16} /> : <Expand size={16} />}
               <span>{focus ? "Exit focus" : "Focus"}</span>
             </button>
-            {note &&
-              !note.trashed &&
-              iconButton(
-                Pin,
-                note.pinned ? "Unpin current note" : "Pin current note",
-                () => patch(note, { pinned: !note.pinned }),
-                "",
-                note.pinned,
-              )}
-            {note &&
-              !note.trashed &&
-              iconButton(
-                Trash2,
-                "Delete current note",
-                () => deleteNote(note),
-                "delete-current",
-              )}
-            <div className="menu-anchor">
+            <div className="menu-anchor" ref={menuRef}>
               {iconButton(MoreHorizontal, "Note actions", () =>
                 setMenu((v) => !v),
               )}
@@ -1307,6 +1377,71 @@ function App() {
                     "",
                     formatting?.italic,
                   )}
+                  <div
+                    className="highlight-control"
+                    ref={highlightRef}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setHighlightOpen(false);
+                        event.stopPropagation();
+                      }
+                    }}
+                  >
+                    <button
+                      className="icon-button"
+                      aria-label="Highlight text"
+                      title="Highlight text"
+                      data-color={highlightColor}
+                      aria-pressed={formatting?.highlight}
+                      onClick={() => applyHighlight(highlightColor)}
+                    >
+                      <Highlighter size={18} />
+                    </button>
+                    <button
+                      className="highlight-menu-button"
+                      aria-label="Choose highlight color"
+                      title="Choose highlight color"
+                      aria-expanded={highlightOpen}
+                      onClick={() => {
+                        syncWritingSelection();
+                        setHighlightOpen((v) => !v);
+                      }}
+                    >
+                      ▾
+                    </button>
+                    {highlightOpen && (
+                      <div
+                        className="highlight-palette"
+                        role="group"
+                        aria-label="Highlight colors"
+                      >
+                        {(
+                          [
+                            ["red", "Soft red"],
+                            ["amber", "Soft amber"],
+                            ["sage", "Sage"],
+                            ["rose", "Dusty rose"],
+                            ["lavender", "Lavender"],
+                          ] as const
+                        ).map(([color, name]) => (
+                          <button
+                            key={color}
+                            className="highlight-swatch"
+                            data-color={color}
+                            aria-label={name}
+                            title={name}
+                            aria-pressed={highlightColor === color}
+                            onClick={() => {
+                              setHighlightColor(color);
+                              if (editor && !editor.state.selection.empty)
+                                applyHighlight(color, false);
+                              setHighlightOpen(false);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   {iconButton(
                     Heading2,
                     "Heading",
@@ -1379,7 +1514,7 @@ function App() {
                     Size
                     <select
                       aria-label="Writing font size"
-                      value={formatting?.fontSize ?? ws.preferences.fontSize}
+                      value={formatting?.fontSize ?? 18}
                       onPointerDown={syncWritingSelection}
                       onFocus={syncWritingSelection}
                       onChange={(e) => {
@@ -1597,7 +1732,7 @@ function App() {
                           <button
                             className="connected"
                             key={id}
-                            onClick={() => openNote(id)}
+                            onClick={() => openNote(id, undefined, "follow")}
                           >
                             <Link2 size={15} />
                             {n ? label(n) : "Missing note"}
@@ -1617,7 +1752,7 @@ function App() {
                         <button
                           className="connected"
                           key={n.id}
-                          onClick={() => openNote(n.id)}
+                          onClick={() => openNote(n.id, undefined, "follow")}
                         >
                           {label(n)}
                           <ArrowUpRight size={14} />
@@ -1684,6 +1819,22 @@ function App() {
             <X size={15} />
           </button>
         </div>
+      )}
+      {modal === "library" && (
+        <DialogFrame onClose={() => setModal(null)}>
+          <section
+            className="modal library-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Browse library"
+          >
+            <div className="modal-header">
+              <h2>Your library</h2>
+              {iconButton(X, "Close library", () => setModal(null))}
+            </div>
+            <div className="library-dialog-content">{libraryPanel}</div>
+          </section>
+        </DialogFrame>
       )}
       {modal === "import" && (
         <DialogFrame onClose={() => setModal(null)}>
@@ -1807,7 +1958,7 @@ function App() {
           </section>
         </DialogFrame>
       )}
-      {modal && !["import", "folder", "move"].includes(modal) && (
+      {modal && !["import", "folder", "move", "library"].includes(modal) && (
         <div
           className="modal-overlay"
           onMouseDown={(e) => {

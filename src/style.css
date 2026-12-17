@@ -249,7 +249,7 @@ nav button:hover {
 .template-card {
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 14px 10px;
+  padding: 7px 10px;
   gap: 10px;
   text-align: left;
   margin-top: 20px;
@@ -1285,8 +1285,7 @@ nav button:hover {
 .note-delete svg {
   color: inherit;
 }
-.note-delete:hover,
-.delete-current:hover {
+.note-delete:hover {
   color: var(--danger);
   background: #b9534317;
 }
@@ -2160,4 +2159,263 @@ select:focus-visible {
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 5px;
+}
+
+/* Give each thought a little breathing room while keeping the list compact. */
+.note-list .note-card {
+  margin-bottom: 6px;
+}
+.note-list .note-open {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+.note-list .note-card p {
+  margin-top: 3px;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-list .note-open {
+    padding-right: 10px;
+  }
+  .note-list .note-pin,
+  .note-list .note-delete {
+    background: var(--side);
+  }
+  .note-list .note-card.active .note-pin,
+  .note-list .note-card.active .note-delete {
+    background: var(--accent-bg);
+  }
+  .note-list .note-pin:hover,
+  .note-list .note-delete:hover {
+    background: var(--hover);
+  }
+  .note-list .note-card.selectable .note-open {
+    padding-right: 12px;
+  }
+}
+.note-list .search-result .note-open {
+  padding-bottom: 10px;
+}
+
+/* Expanded library and compact, unified note rows. */
+.expand-library {
+  margin-left: auto;
+}
+.library-dialog {
+  width: min(680px, 100%);
+  height: min(760px, 88dvh);
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+}
+.library-dialog-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+.library-dialog-content .note-list {
+  min-height: 150px;
+}
+.library-dialog-content .library-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.library-dialog-content .library-nav button {
+  width: auto;
+}
+.library-dialog-content .folder-list {
+  max-height: 130px;
+}
+.note-list .note-card {
+  border-radius: 3px;
+  margin-bottom: 4px;
+}
+.note-list .note-open {
+  padding: 6px 62px 6px 6px;
+  border-radius: 3px;
+}
+.note-list .note-open > div {
+  font-size: 13px;
+}
+.note-list .note-card p {
+  font-size: 12px;
+}
+.note-list .note-pin,
+.note-list .note-delete {
+  border-radius: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-list .note-open {
+    padding-right: 6px;
+  }
+  .note-list .note-pin,
+  .note-list .note-delete,
+  .note-list .note-card.active .note-pin,
+  .note-list .note-card.active .note-delete {
+    background: transparent;
+  }
+  .note-list .note-pin:hover,
+  .note-list .note-delete:hover {
+    background: var(--hover);
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .note-list .note-open {
+    padding-right: 88px;
+  }
+}
+.note-list .note-card.selectable .note-open {
+  padding-left: 34px;
+  padding-right: 6px;
+}
+@media (max-width: 760px) {
+  .library-dialog {
+    padding: 18px;
+    height: min(780px, 90dvh);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-list .note-card:hover .note-pin,
+  .note-list .note-card:hover .note-delete {
+    background: var(--hover);
+  }
+  .note-list .note-card.active:not(:hover) .note-pin,
+  .note-list .note-card.active:not(:hover) .note-delete {
+    background: var(--accent-bg);
+  }
+  .note-list .note-card:not(.active):not(:hover) .note-pin,
+  .note-list .note-card:not(.active):not(:hover) .note-delete {
+    background: var(--side);
+  }
+}
+
+.connection-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.connection-back:hover {
+  text-decoration: underline;
+}
+@media (max-width: 760px) {
+  .connection-back span {
+    display: none;
+  }
+  .connection-back {
+    min-width: 32px;
+    min-height: 40px;
+    justify-content: center;
+  }
+}
+
+/* Muted, theme-aware highlights retain readable foreground text. */
+.tiptap mark[data-highlight] {
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.tiptap mark[data-highlight="amber"] {
+  background: #e6d6a1;
+}
+.tiptap mark[data-highlight="sage"] {
+  background: #c9ddc8;
+}
+.tiptap mark[data-highlight="rose"] {
+  background: #e8cbd0;
+}
+.tiptap mark[data-highlight="lavender"] {
+  background: #d7cee8;
+}
+[data-theme="dark"] .tiptap mark[data-highlight="amber"] {
+  background: #675c3a;
+}
+[data-theme="dark"] .tiptap mark[data-highlight="sage"] {
+  background: #415b4b;
+}
+[data-theme="dark"] .tiptap mark[data-highlight="rose"] {
+  background: #694a51;
+}
+[data-theme="dark"] .tiptap mark[data-highlight="lavender"] {
+  background: #554c69;
+}
+.highlight-control {
+  position: relative;
+  display: inline-flex;
+}
+.highlight-palette {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.highlight-swatch {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  border: 1px solid #7776;
+}
+.highlight-swatch[data-color="amber"] {
+  background: #e6d6a1;
+}
+.highlight-swatch[data-color="sage"] {
+  background: #c9ddc8;
+}
+.highlight-swatch[data-color="rose"] {
+  background: #e8cbd0;
+}
+.highlight-swatch[data-color="lavender"] {
+  background: #d7cee8;
+}
+.highlight-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tiptap mark[data-highlight="red"] {
+  background: #e5b8b1;
+}
+[data-theme="dark"] .tiptap mark[data-highlight="red"] {
+  background: #704943;
+}
+.highlight-swatch[data-color="red"] {
+  background: #e5b8b1;
+}
+.editor-toolbar .highlight-control > .icon-button[data-color="red"] svg {
+  color: #b96259;
+}
+.editor-toolbar .highlight-control > .icon-button[data-color="amber"] svg {
+  color: #ae9146;
+}
+.editor-toolbar .highlight-control > .icon-button[data-color="sage"] svg {
+  color: #709779;
+}
+.editor-toolbar .highlight-control > .icon-button[data-color="rose"] svg {
+  color: #b77989;
+}
+.editor-toolbar .highlight-control > .icon-button[data-color="lavender"] svg {
+  color: #907aa9;
+}
+.highlight-menu-button {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 4px 2px;
 }

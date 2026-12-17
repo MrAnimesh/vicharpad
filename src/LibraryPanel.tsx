@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Archive,
   FileText,
@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Upload,
   CheckSquare,
+  Maximize2,
   X,
 } from "lucide-react";
 import {
@@ -101,6 +102,7 @@ type Props = {
   onMove: (ids: string[], folderId: string | null) => void;
   onFolder: (kind: "create" | "rename" | "delete", folder?: FolderType) => void;
   onImport: () => void;
+  onExpand?: () => void;
 };
 export function LibraryPanel({
   workspace: w,
@@ -116,6 +118,7 @@ export function LibraryPanel({
   onMove,
   onFolder,
   onImport,
+  onExpand,
 }: Props) {
   const [expanded, setExpanded] = useState(true),
     [filterOpen, setFilterOpen] = useState(false),
@@ -123,7 +126,10 @@ export function LibraryPanel({
     [folderMenu, setFolderMenu] = useState<string | null>(null),
     [selecting, setSelecting] = useState(false),
     [selected, setSelected] = useState<string[]>([]);
+  const previousView = useRef(view);
   useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
     setFilters(clearFilters());
     setSelected([]);
     setSelecting(false);
@@ -408,6 +414,16 @@ export function LibraryPanel({
       )}
       <div className="library-heading">
         <span>{heading}</span>
+        {onExpand && (
+          <button
+            className="expand-library"
+            title="Browse library"
+            aria-label="Browse library"
+            onClick={onExpand}
+          >
+            <Maximize2 size={15} />
+          </button>
+        )}
         <button
           title={selecting ? "Finish selecting" : "Select notes to move"}
           aria-label={

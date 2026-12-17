@@ -192,6 +192,7 @@ const marks = new Set([
   "underline",
   "fontSize",
   "inlineHeading",
+  "highlight",
 ]);
 export function safeHref(href: unknown): boolean {
   return (
@@ -215,6 +216,10 @@ function validDoc(d: any, depth = 0): boolean {
             (m.type !== "link" || safeHref(m.attrs?.href)) &&
             (m.type !== "fontSize" ||
               (FONT_SIZES as readonly number[]).includes(m.attrs?.size)) &&
+            (m.type !== "highlight" ||
+              ["red", "amber", "sage", "rose", "lavender"].includes(
+                m.attrs?.color,
+              )) &&
             (m.type !== "inlineHeading" ||
               [1, 2, 3, 4, 5, 6].includes(m.attrs?.level)),
         )))

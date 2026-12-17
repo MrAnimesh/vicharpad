@@ -231,11 +231,10 @@ test("individual delete preserves other notes and can be undone", async ({
     .getByRole("button", { name: "Undo", exact: true })
     .click();
   await expect(page.locator(".note-card")).toHaveCount(2);
-  await page
-    .getByRole("button", { name: "Delete current note", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue(
-    "Keep this note",
+    "Idea → plan",
   );
   await page.waitForTimeout(550);
   await page.reload();
@@ -383,12 +382,8 @@ test("writing size persists and visible pins organize compact note rows", async 
     "font-size",
     "22px",
   );
-  await page
-    .getByRole("button", { name: "Pin current note", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Unpin current note", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await page.getByRole("button", { name: "Pin note", exact: true }).click();
   await page.getByRole("button", { name: /^Pinned/ }).click();
   await expect(page.locator(".note-card")).toHaveCount(1);
   await expect(page.locator(".note-card p")).toHaveCSS("white-space", "nowrap");
@@ -399,9 +394,9 @@ test("writing size persists and visible pins organize compact note rows", async 
   await expect(
     page.getByRole("combobox", { name: "Writing font size" }),
   ).toHaveValue("22");
-  await expect(
-    page.getByRole("button", { name: "Unpin current note", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Note actions" }).click();
+  await expect(page.getByRole("button", { name: "Unpin note", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Note actions" }).click();
   await page.getByRole("button", { name: /^Pinned/ }).click();
   await page.locator(".note-card").hover();
   await page
@@ -511,4 +506,140 @@ test("folder bulk delete moves only selected notes to Trash", async ({ page }) =
   await expect(page.getByRole("button", { name: "Select notes to move" })).toBeVisible();
   await page.getByRole("button", { name: "Trash", exact: true }).click();
   await expect(page.locator(".note-card")).toContainText("Remove me");
+});
+
+
+test("expanded library opens a note and returns to writing", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grow an idea" }).click();
+  await page.getByRole("button", { name: "Browse library" }).click();
+  const library = page.getByRole("dialog", { name: "Browse library" });
+  await expect(library).toBeVisible();
+  await library.getByRole("textbox", { name: "Search notes" }).fill("Idea");
+  await library.locator(".note-open").first().click();
+  await expect(library).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue("Idea → plan");
+  await page.getByRole("button", { name: "Browse library" }).click();
+  await page.keyboard.press("Escape");
+  await expect(library).toHaveCount(0);
+});
+
+test("connected notes return to their source reading position", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    const base = { createdAt: Date.now(), updatedAt: Date.now(), pinned: false, archived: false, trashed: false };
+    const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const notes = [
+      { ...base, id: "parent", title: "Parent", doc: { type: "doc", content: [ ...Array.from({ length: 50 }, (_, i) => paragraph(`Paragraph ${i}`)), { type: "paragraph", content: [{ type: "text", text: "Visit child", marks: [{ type: "link", attrs: { href: "#note/child" } }] }] }, ...Array.from({ length: 20 }, (_, i) => paragraph(`After ${i}`)) ] } },
+      { ...base, id: "child", title: "Child", doc: { type: "doc", content: [paragraph("Child content")] } },
+    ];
+    localStorage.setItem("luma.workspace.v1", JSON.stringify({ version: 1, revision: "test", preferences: { theme: "light", lastNote: "parent", wordCount: false }, notes }));
+  });
+  await page.reload();
+  const link = page.getByRole("textbox", { name: "Note content" }).locator('a[href="#note/child"]');
+  await link.scrollIntoViewIfNeeded();
+  const before = await page.locator(".writing-scroll").evaluate(el => el.scrollTop);
+  await link.click();
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue("Child");
+  await page.getByRole("button", { name: "Go back" }).click();
+  await expect(page.getByRole("textbox", { name: "Note title" })).toHaveValue("Parent");
+  await expect.poll(() => page.locator(".writing-scroll").evaluate(el => el.scrollTop)).toBe(before);
+  await expect(page.getByRole("button", { name: "Go back" })).toHaveCount(0);
+});
+
+test("highlighter applies red immediately, changes color, and persists", async ({ page }) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  await expect(body).toHaveCSS("font-size", "18px");
+  await body.fill("one gentle thought");
+  await body.evaluate((el) => {
+    const text = el.querySelector("p")!.firstChild!;
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(text, 4); range.setEnd(text, 10);
+    selection.removeAllRanges(); selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  const highlighter = page.getByRole("button", { name: "Highlight text" });
+  await expect(highlighter).toHaveAttribute("data-color", "red");
+  await highlighter.click();
+  await expect(body.locator('mark[data-highlight="red"]')).toHaveText("gentle");
+  expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true);
+  await page.getByRole("button", { name: "Choose highlight color" }).click();
+  await page.getByRole("button", { name: "Sage", exact: true }).click();
+  await expect(highlighter).toHaveAttribute("data-color", "sage");
+  await page.waitForTimeout(550);
+  await page.reload();
+  await expect(body.locator('mark[data-highlight="red"]')).toHaveText("gentle");
+  await page.getByRole("button", { name: "Choose highlight color" }).click();
+  await page.getByRole("button", { name: "Sage", exact: true }).click();
+  await body.locator("mark").evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges(); selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await highlighter.click();
+  await expect(body.locator("mark")).toHaveCount(0);
+  expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true);
+  await expect(body).toContainText("one gentle thought");
+});
+
+test("new paragraphs start at the default writing size", async ({ page }) => {
+  await page.goto("/");
+  const body = page.getByRole("textbox", { name: "Note content" });
+  const size = page.getByRole("combobox", { name: "Writing font size" });
+  await body.click();
+  await size.selectOption("24");
+  await page.keyboard.type("Larger text");
+  await page.keyboard.press("Enter");
+  await expect(size).toHaveValue("18");
+  await page.keyboard.type("Normal text");
+  await expect(body.locator('p').first().locator('[data-font-size="24"]')).toHaveText("Larger text");
+  await expect(body.locator('p').nth(1)).toHaveText("Normal text");
+  await expect(body.locator('p').nth(1)).toHaveCSS("font-size", "18px");
+  await page.getByRole("button", { name: "Heading", exact: true }).click();
+  await page.keyboard.type(" heading");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Next paragraph");
+  await expect(body.locator('p').nth(2).locator('.inline-heading')).toHaveCount(0);
+  await expect(size).toHaveValue("18");
+});
+
+
+test("new paragraphs use 18px with an older saved font preference", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Note title" }).fill("Older workspace");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("luma.workspace.v1"))).not.toBeNull();
+  await page.evaluate(() => {
+    const workspace = JSON.parse(localStorage.getItem("luma.workspace.v1")!);
+    workspace.preferences.fontSize = 24;
+    localStorage.setItem("luma.workspace.v1", JSON.stringify(workspace));
+  });
+  await page.reload();
+  const body = page.getByRole("textbox", { name: "Note content" });
+  const size = page.getByRole("combobox", { name: "Writing font size" });
+  await body.click();
+  await page.keyboard.type("First paragraph");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Next paragraph");
+  await expect(size).toHaveValue("18");
+  await expect(body.locator("p").nth(1)).toHaveCSS("font-size", "18px");
+});
+
+
+test("note actions close on outside click", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Note title" }).fill("A thought");
+  const actions = page.getByRole("button", { name: "Note actions" });
+  await expect(page.getByRole("button", { name: "Pin current note" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete current note" })).toHaveCount(0);
+  await actions.click();
+  await expect(page.getByRole("button", { name: "Pin note", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Note content" }).click();
+  await expect(page.getByRole("button", { name: "Pin note", exact: true })).toBeHidden();
+  await actions.click();
+  await actions.click();
+  await expect(page.getByRole("button", { name: "Pin note", exact: true })).toBeHidden();
 });

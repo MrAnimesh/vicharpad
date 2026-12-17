@@ -3,6 +3,7 @@ import { FONT_SIZES } from "./store";
 
 export const CharacterSize = Mark.create({
   name: "fontSize",
+  keepOnSplit: false,
   priority: 110,
   addAttributes() {
     return {
@@ -38,6 +39,7 @@ export const CharacterSize = Mark.create({
 
 export const InlineHeading = Mark.create({
   name: "inlineHeading",
+  keepOnSplit: false,
   addAttributes() {
     return {
       level: {
@@ -104,3 +106,28 @@ export function toggleInlineHeading(editor: Editor) {
   if (wasHeading) chain.unsetMark("inlineHeading").run();
   else chain.setMark("inlineHeading", { level: 2 }).run();
 }
+
+export const SoftHighlight = Mark.create({
+  name: "highlight",
+  addAttributes() {
+    return {
+      color: {
+        default: "amber",
+        parseHTML: (element) => {
+          const color = element.getAttribute("data-highlight");
+          return ["red", "amber", "sage", "rose", "lavender"].includes(
+            color || "",
+          )
+            ? color
+            : "amber";
+        },
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "mark[data-highlight]" }];
+  },
+  renderHTML({ mark }) {
+    return ["mark", { "data-highlight": mark.attrs.color }, 0];
+  },
+});
