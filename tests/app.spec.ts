@@ -500,7 +500,8 @@ test("folder bulk delete moves only selected notes to Trash", async ({ page }) =
   await page.getByRole("button", { name: "Select notes to move" }).click();
   await page.getByRole("checkbox", { name: "Select note: Remove me" }).check();
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Selected note actions" }).click();
+  await page.getByRole("button", { name: "Delete selected notes", exact: true }).click();
   await expect(page.locator(".note-card")).toHaveCount(1);
   await expect(page.locator(".note-card")).toContainText("Keep me");
   await expect(page.getByRole("button", { name: "Select notes to move" })).toBeVisible();
@@ -688,4 +689,21 @@ test("selected text colors persist and can be reset", async ({ page }) => {
   await page.getByRole("button", { name: "Choose text color" }).click();
   await page.getByRole("button", { name: "Default text color", exact: true }).click();
   await expect(body.locator("[data-text-color]")).toHaveCount(0);
+});
+
+
+test("select all and deselect all follow the current note list", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Note title" }).fill("First idea");
+  await page.getByRole("button", { name: "New thought", exact: false }).click();
+  await page.getByRole("textbox", { name: "Note title" }).fill("Second idea");
+  await page.getByRole("button", { name: "Select notes to move" }).click();
+  await page.getByRole("button", { name: "Select all", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Select note: First idea" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Select note: Second idea" })).toBeChecked();
+  await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Deselect all", exact: true }).click();
+  await expect(page.getByText("0 selected", { exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Select note: First idea" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Select note: Second idea" })).not.toBeChecked();
 });

@@ -126,6 +126,17 @@ export function LibraryPanel({
     [folderMenu, setFolderMenu] = useState<string | null>(null),
     [selecting, setSelecting] = useState(false),
     [selected, setSelected] = useState<string[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const bulkRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!bulkOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!bulkRef.current?.contains(event.target as Node)) setBulkOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [bulkOpen]);
+  useEffect(() => { setBulkOpen(false); }, [selecting, view]);
   const previousView = useRef(view);
   useEffect(() => {
     if (previousView.current === view) return;
@@ -139,6 +150,13 @@ export function LibraryPanel({
   const notes = searching
     ? searchNotes(w.notes, query, filters)
     : browseNotes(w, view);
+  const visibleIds = notes.map(note => note.id);
+  const visibleKey = JSON.stringify(visibleIds);
+  const allSelected = notes.length > 0 && visibleIds.every(id => selected.includes(id));
+  useEffect(() => {
+    const visible = new Set<string>(JSON.parse(visibleKey));
+    setSelected(ids => ids.every(id => visible.has(id)) ? ids : ids.filter(id => visible.has(id)));
+  }, [visibleKey]);
   const changeView = (next: string) => {
     onView(next);
     onQuery("");
@@ -440,40 +458,35 @@ export function LibraryPanel({
       {selecting && (
         <div className="bulk-move">
           <span>{selected.length} selected</span>
-          <select
-            aria-label="Move selected notes"
-            value=""
-            onChange={(e) => move(e.target.value)}
-            disabled={!selected.length}
-          >
-            <option value="" disabled>
-              Move to…
-            </option>
-            <option value="inbox">Inbox</option>
-            {w.folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-          {selected.length > 0 && view.startsWith("folder:") && !searching && (
-            <button
-              className="bulk-delete"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Move ${selected.length} selected ${selected.length === 1 ? "note" : "notes"} to Trash?`,
-                  )
-                ) {
-                  onBulkDelete(selected);
-                  setSelected([]);
-                  setSelecting(false);
-                }
-              }}
-            >
-              Delete
-            </button>
-          )}
+          <button className="bulk-select-all" disabled={!notes.length}
+            onClick={() => setSelected(allSelected ? [] : visibleIds)}>
+            {allSelected ? "Deselect all" : "Select all"}
+          </button>
+          <div className="menu-anchor" ref={bulkRef} onKeyDown={(event) => {
+            if (event.key === "Escape") { setBulkOpen(false); event.stopPropagation(); }
+          }}>
+            <button aria-label="Selected note actions" title="Selected note actions"
+              aria-expanded={bulkOpen} disabled={!selected.length}
+              onClick={() => setBulkOpen(v => !v)}><MoreHorizontal size={18} /></button>
+            {bulkOpen && selected.length > 0 && (
+              <div className="dropdown bulk-actions">
+                <span className="menu-label">Move to</span>
+                <button onClick={() => move("inbox")}><Inbox size={15} /> Inbox</button>
+                {w.folders.map(f => <button key={f.id} onClick={() => move(f.id)}><Folder size={15} /> {f.name}</button>)}
+                {selected.some(id => w.notes.some(n => n.id === id && !n.trashed)) && (
+                  <button className="bulk-delete" onClick={() => {
+                    const ids = selected.filter(id => w.notes.some(n => n.id === id && !n.trashed));
+                    if (window.confirm(`Move ${ids.length} selected ${ids.length === 1 ? "note" : "notes"} to Trash?`)) {
+                      onBulkDelete(ids);
+                      setSelected([]);
+                      setSelecting(false);
+                      setBulkOpen(false);
+                    }
+                  }}><Trash2 size={15} /> Delete selected notes</button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
       <div

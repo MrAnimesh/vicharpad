@@ -2445,3 +2445,8 @@ select:focus-visible {
 [data-text-color="default"] { color: var(--text); }
 .text-color-control > .icon-button svg { color: inherit; }
 .text-color-palette { left: auto; right: 0; }
+
+.bulk-actions { max-height: 280px; overflow-y: auto; min-width: 190px; z-index: 20; }
+.bulk-actions .menu-label { display: block; padding: 8px 10px; }
+
+.bulk-select-all { color: var(--accent); font-size: 11px; padding: 4px; margin-left: auto; }
