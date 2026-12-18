@@ -218,7 +218,9 @@ function validDoc(d: any, depth = 0): boolean {
             (m.type !== "fontSize" ||
               (FONT_SIZES as readonly number[]).includes(m.attrs?.size)) &&
             (m.type !== "textColor" ||
-              ["blue", "green", "red", "purple", "brown"].includes(m.attrs?.color)) &&
+              ["blue", "green", "red", "purple", "brown"].includes(
+                m.attrs?.color,
+              )) &&
             (m.type !== "highlight" ||
               ["red", "amber", "sage", "rose", "lavender"].includes(
                 m.attrs?.color,
@@ -406,53 +408,116 @@ export function links(doc: Doc): string[] {
     ...(doc.content || []).flatMap(links),
   ];
 }
-export function markdown(d: Doc, level = 0): string {
+export function markdownText(text: string) {
+  return text
+    .replace(/([\\`*_[\]<>~|])/g, "\\$1")
+    .replace(/^(\s*)(#{1,6}|[-+]|=+)(?=\s|$)/gm, "$1\\$2")
+    .replace(/^(\s*\d+)([.)])(?=\s)/gm, "$1\\$2");
+}
+
+export function markdown(
+  d: Doc,
+  resolveLink: (id: string) => string | undefined = () => undefined,
+): string {
+  const render = (node: Doc): string => markdown(node, resolveLink);
+  const children = d.content || [];
   if (d.type === "text") {
-    let s = d.text || "";
-    for (const m of d.marks || []) {
-      if (m.type === "bold" || m.type === "inlineHeading") s = `**${s}**`;
-      if (m.type === "italic") s = `*${s}*`;
-      if (m.type === "code") s = "`" + s + "`";
-      if (m.type === "link") s = `[${s}](${m.attrs?.href})`;
+    const raw = d.text || "";
+    const marks = d.marks || [];
+    const has = (type: string) => marks.some((m) => m.type === type);
+    let s = markdownText(raw);
+    if (has("code")) {
+      const fence = "`".repeat(
+        Math.max(0, ...Array.from(raw.matchAll(/`+/g), (m) => m[0].length)) + 1,
+      );
+      const pad = /^`|`$/.test(raw) ? " " : "";
+      s = fence + pad + raw + pad + fence;
+    }
+    const wrap = (left: string, right = left) => {
+      if (s.trim())
+        s = s.replace(
+          /^(\s*)([\s\S]*?)(\s*)$/,
+          (_, a, b, c) => a + left + b + right + c,
+        );
+    };
+    if (has("bold") || has("inlineHeading")) wrap("**");
+    if (has("italic")) wrap("*");
+    if (has("strike")) wrap("~~");
+    if (has("highlight")) wrap("<mark>", "</mark>");
+    const href = marks.find((m) => m.type === "link")?.attrs?.href;
+    if (safeHref(href)) {
+      const url = href.startsWith("#note/") ? resolveLink(href.slice(6)) : href;
+      if (url)
+        wrap(
+          "[",
+          "](" +
+            url.replace(
+              /[\s()<>\\]/g,
+              (c: string) =>
+                "%" + c.charCodeAt(0).toString(16).padStart(2, "0"),
+            ) +
+            ")",
+        );
     }
     return s;
   }
-  const body = (d.content || []).map((c) => markdown(c, level + 1)).join("");
+  if (d.type === "codeBlock") {
+    const raw = textOf(d);
+    const fence = "`".repeat(
+      Math.max(2, ...Array.from(raw.matchAll(/`+/g), (m) => m[0].length)) + 1,
+    );
+    return fence + "\n" + raw + "\n" + fence + "\n\n";
+  }
+  if (["bulletList", "orderedList", "taskList"].includes(d.type)) {
+    return children
+      .map((item, i) => {
+        const prefix =
+          d.type === "orderedList"
+            ? String((Number(d.attrs?.start) || 1) + i) + ". "
+            : "- ";
+        const check =
+          item.type === "taskItem"
+            ? item.attrs?.checked
+              ? "[x] "
+              : "[ ] "
+            : "";
+        const lines = (item.content || [])
+          .map((c) => render(c).trimEnd())
+          .join("\n");
+        return (
+          prefix +
+          check +
+          lines.replace(/\n/g, "\n" + " ".repeat(prefix.length)) +
+          "\n"
+        );
+      })
+      .join("");
+  }
+  const body = children.map(render).join("");
   switch (d.type) {
     case "heading":
       return "#".repeat(d.attrs?.level || 2) + " " + body + "\n\n";
     case "paragraph":
       return body + "\n\n";
-    case "taskItem":
-      return `- [${d.attrs?.checked ? "x" : " "}] ${body.trim()}\n`;
-    case "listItem": {
-      const lines = (d.content || [])
-        .map((c) => markdown(c, level + 1).trim())
-        .join("\n")
-        .split("\n");
-      return "- " + lines.join("\n  ") + "\n";
-    }
     case "blockquote":
       return (
         body
-          .trim()
+          .trimEnd()
           .split("\n")
           .map((l) => "> " + l)
           .join("\n") + "\n\n"
       );
-    case "codeBlock":
-      return "```\n" + body + "\n```\n\n";
     case "hardBreak":
-      return "\n";
+      return "  \n";
     case "horizontalRule":
-      return "\n---\n";
+      return "\n---\n\n";
     default:
       return body;
   }
 }
 export function download(
   name: string,
-  data: string,
+  data: BlobPart,
   type = "application/json",
 ) {
   const url = URL.createObjectURL(new Blob([data], { type }));

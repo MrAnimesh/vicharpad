@@ -1,3 +1,5 @@
+import {ExportDialog} from "./ExportDialog";
+import {buildExport,type ExportScope} from "./export";
 import { HomePage } from "./HomePage";
 import { ReadingView } from "./ReadingView";
 import React, { useEffect, useRef, useState } from "react";
@@ -82,7 +84,6 @@ import {
   parseWorkspace,
   mergeImport,
   links,
-  markdown,
   download,
   safeHref,
   type Workspace,
@@ -166,6 +167,21 @@ function App() {
     | "library"
     | null
   >(null);
+  const [exportJob,setExportJob] = useState<{workspace:Workspace;scope:ExportScope}|null>(null);
+  function startExport(scope: ExportScope) {
+    setMenu(false);
+    if (scope.kind === "note") {
+      try {
+        const [file] = buildExport(ref.current, scope).files;
+        download(file.path, file.content, "text/markdown;charset=utf-8");
+        setNotice("Markdown download started.");
+      } catch {
+        setNotice("Couldn’t download this note. Try exporting again.");
+      }
+      return;
+    }
+    setExportJob({workspace:ref.current,scope});
+  }
   const [reading, setReading] = useState(false);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -974,6 +990,7 @@ function App() {
       }}
       onPatch={patch}
       onDelete={deleteNote}
+      onExport={startExport}
       onBulkDelete={(ids) => {
         const chosen = new Set(ids);
         update((w) => ({
@@ -1010,6 +1027,13 @@ function App() {
         } as React.CSSProperties
       }
     >
+      {exportJob && <ExportDialog {...exportJob} close={(success) => {
+        setExportJob(null);
+        if (success) {
+          setModal(null);
+          setNotice("Markdown ZIP download started.");
+        }
+      }} />}
       {reading && note && editor && <ReadingView id={note.id} title={label(note)} html={editor.getHTML()}
         onClose={() => setReading(false)} onOpen={id => openNote(id, undefined, "follow")} />}
       <input
@@ -1140,13 +1164,7 @@ function App() {
                         {note.archived ? "Unarchive" : "Archive"}
                       </button>
                       <button
-                        onClick={() =>
-                          download(
-                            label(note) + ".md",
-                            markdown(note.doc),
-                            "text/markdown",
-                          )
-                        }
+                        onClick={() => startExport({kind:"note", id:note.id})}
                       >
                         <Download size={15} />
                         Export Markdown
@@ -2098,6 +2116,9 @@ function App() {
                     {linkError}
                   </p>
                 )}
+                <button className="export-library" onClick={()=>startExport({kind:"library"})}>
+                  <Download size={16}/> Export library as Markdown
+                </button>
                 <div className="backup-actions">
                   <button type="submit" className="primary">
                     <ExternalLink size={15} />
@@ -2165,10 +2186,13 @@ function App() {
                   browser data removes them. There’s no account or cloud sync,
                   so keep a backup of what matters.
                 </p>
+                <button className="export-library" onClick={()=>startExport({kind:"library"})}>
+                  <Download size={16}/> Export library as Markdown
+                </button>
                 <div className="backup-actions">
                   <button className="primary" onClick={exportAll}>
                     <Download size={16} />
-                    Export workspace
+                    Download backup
                   </button>
                   <button onClick={() => input.current?.click()}>
                     <Upload size={16} />

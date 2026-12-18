@@ -88,7 +88,7 @@ test("backup export and import retain independent linked copies", async ({
   await page.getByRole("button", { name: "Grow an idea" }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export workspace" }).click();
+  await page.getByRole("button", { name: "Download backup" }).click();
   const file = await downloaded;
   const filePath = await file.path();
   await page.locator("input[type=file]").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: await (await import("node:fs/promises")).readFile(filePath!) });

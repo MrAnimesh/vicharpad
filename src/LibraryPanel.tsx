@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
+  Download,
   Archive,
   FileText,
   Inbox,
@@ -98,6 +99,7 @@ type Props = {
   onOpen: (id: string, query?: string) => void;
   onPatch: (note: Note, patch: Partial<Note>) => void;
   onDelete: (note: Note) => void;
+  onExport: (scope: import("./export").ExportScope) => void;
   onBulkDelete: (ids: string[]) => void;
   onMove: (ids: string[], folderId: string | null) => void;
   onFolder: (kind: "create" | "rename" | "delete", folder?: FolderType) => void;
@@ -114,6 +116,7 @@ export function LibraryPanel({
   onOpen,
   onPatch,
   onDelete,
+  onExport,
   onBulkDelete,
   onMove,
   onFolder,
@@ -414,6 +417,10 @@ export function LibraryPanel({
               </button>
               {folderMenu === folder.id && (
                 <div className="folder-actions">
+                  <button onClick={() => {
+                    setFolderMenu(null);
+                    onExport({kind:"folder",id:folder.id});
+                  }}>Export folder</button>
                   <button
                     onClick={() => {
                       onFolder("rename", folder);
@@ -484,6 +491,10 @@ export function LibraryPanel({
               onClick={() => setBulkOpen(v => !v)}><MoreHorizontal size={18} /></button>
             {bulkOpen && selected.length > 0 && (
               <div className="dropdown bulk-actions">
+                <button onClick={() => {
+                  setBulkOpen(false);
+                  onExport({kind:"selected",ids:selected});
+                }}><Download size={15}/> Export selected</button>
                 <span className="menu-label">Move to</span>
                 <button onClick={() => move("inbox")}><Inbox size={15} /> Inbox</button>
                 {w.folders.map(f => <button key={f.id} onClick={() => move(f.id)}><Folder size={15} /> {f.name}</button>)}
