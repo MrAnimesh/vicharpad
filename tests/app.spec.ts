@@ -67,7 +67,7 @@ test("invalid stored data remains recoverable", async ({ page }) => {
 test("quota failure keeps content and offers backup", async ({ page }) => {
   await page.goto("/#editor");
   await page.evaluate(() => {
-    Storage.prototype.setItem = () => {
+    IDBObjectStore.prototype.put = () => {
       throw new DOMException("Full", "QuotaExceededError");
     };
   });
@@ -104,33 +104,11 @@ test("conflicting tab changes preserve local copies and subsequent edits", async
   page,
 }) => {
   await page.goto("/#editor");
-  await page.getByRole("textbox", { name: "Note title" }).fill("Local draft");
-  await page.evaluate(() => {
-    const incoming = {
-      version: 1,
-      revision: "external-revision",
-      preferences: { theme: "dark", lastNote: null, wordCount: false },
-      notes: [
-        {
-          id: "external",
-          title: "Other tab",
-          doc: { type: "doc", content: [{ type: "paragraph" }] },
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          pinned: false,
-          archived: false,
-          trashed: false,
-        },
-      ],
-    };
-    localStorage.setItem("luma.workspace.v1", JSON.stringify(incoming));
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key: "luma.workspace.v1",
-        newValue: JSON.stringify(incoming),
-      }),
-    );
-  });
+  const other = await page.context().newPage();
+  await other.goto("/#editor");
+  await other.getByLabel("Note title").fill("Other tab");
+  await page.getByLabel("Note title").fill("Local draft");
+  await other.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("alert")).toContainText("Saving is paused");
   await page.getByRole("button", { name: "Keep local copies & merge" }).click();
   await page
@@ -611,12 +589,11 @@ test("new paragraphs start at the default writing size", async ({ page }) => {
 
 test("new paragraphs use 18px with an older saved font preference", async ({ page }) => {
   await page.goto("/#editor");
-  await page.getByRole("textbox", { name: "Note title" }).fill("Older workspace");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("luma.workspace.v1"))).not.toBeNull();
   await page.evaluate(() => {
-    const workspace = JSON.parse(localStorage.getItem("luma.workspace.v1")!);
-    workspace.preferences.fontSize = 24;
-    localStorage.setItem("luma.workspace.v1", JSON.stringify(workspace));
+    localStorage.setItem("luma.workspace.v1", JSON.stringify({
+      version: 1, revision: "legacy", notes: [],
+      preferences: { theme: "light", lastNote: null, wordCount: false, fontSize: 24 },
+    }));
   });
   await page.reload();
   const body = page.getByRole("textbox", { name: "Note content" });

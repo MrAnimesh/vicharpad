@@ -122,7 +122,8 @@ const TitledLink = Link.extend({
   },
 });
 let initial = empty();
-let corrupt = "";
+let corrupt: string | null = null;
+let storageUnavailable = false;
 let initialLoaded = false;
 function App() {
   const [ws, setWs] = useState(initial);
@@ -130,7 +131,7 @@ function App() {
   const dirty = useRef(false);
   const baseline = useRef<Workspace | null>(initialLoaded ? initial : null);
   const saving = useRef(false);
-  const blocked = useRef(!!corrupt);
+  const blocked = useRef(corrupt !== null || storageUnavailable);
   const [active, setActive] = useState(
     location.hash.startsWith("#note/")
       ? location.hash.slice(6)
@@ -187,13 +188,13 @@ function App() {
   const menuRef = useRef<HTMLDivElement>(null);
   const [shape, setShape] = useState(false);
   const [status, setStatus] = useState(
-    corrupt ? "Couldn’t load workspace" : "Saved on this device",
+    corrupt !== null || storageUnavailable ? "Couldn’t load workspace" : "Saved on this device",
   );
   const [notice, setNotice] = useState("");
   const [undoDelete, setUndoDelete] = useState<string | null>(null);
   const [hint, setHint] = useState(!ws.notes.length);
   const [conflict, setConflict] = useState<Workspace | null>(null);
-  const [recovery, setRecovery] = useState(!!corrupt);
+  const [recovery, setRecovery] = useState(corrupt !== null || storageUnavailable);
   const [selection, setSelection] = useState(false);
   const [highlightOpen, setHighlightOpen] = useState(false);
   const [highlightColor, setHighlightColor] = useState("red");
@@ -692,7 +693,7 @@ function App() {
     };
     const stopObserving = repository.observe(
       (incoming) => {
-        if (incoming.revision === baseline.current?.revision) return;
+        if (storageUnavailable || incoming.revision === baseline.current?.revision) return;
         if (dirty.current) {
           blocked.current = true;
           setConflict(incoming);
@@ -1235,7 +1236,13 @@ function App() {
         )}
         {(recovery || conflict || status === "Couldn’t save") && (
           <div className="recovery" role="alert">
-            {recovery ? (
+            {recovery && storageUnavailable ? (
+              <>
+                <span>Browser storage couldn’t open. Your saved notes haven’t been replaced. Download any new writing before reloading.</span>
+                <button onClick={exportAll}>Download backup</button>
+                <button onClick={() => location.reload()}>Reload</button>
+              </>
+            ) : recovery ? (
               <>
                 <span>
                   Your saved workspace couldn’t be read. Download it before
@@ -1243,7 +1250,7 @@ function App() {
                 </span>
                 <button
                   onClick={() =>
-                    download("pagekind-recovery.txt", corrupt, "text/plain")
+                    download("pagekind-recovery.txt", corrupt ?? "", "text/plain")
                   }
                 >
                   Download original
@@ -2319,9 +2326,7 @@ repository
     }
   })
   .catch((error) => {
-    corrupt =
-      error instanceof LoadFailure
-        ? error.raw
-        : "Browser storage is unavailable.";
+    if (error instanceof LoadFailure) corrupt = error.raw;
+    else storageUnavailable = true;
   })
   .finally(() => createRoot(document.getElementById("root")!).render(<Site />));

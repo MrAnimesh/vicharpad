@@ -27,58 +27,142 @@ export interface WorkspaceRepository {
     onError: () => void,
   ): () => void;
 }
+const STORE = "workspaces";
+const GUEST = "guest";
+const CHANNEL = "pagekind.workspace";
+let connection: Promise<IDBDatabase> | undefined;
+
+function database() {
+  if (!connection) {
+    connection = new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pagekind", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          connection = undefined;
+        };
+        db.onclose = () => {
+          connection = undefined;
+        };
+        resolve(db);
+      };
+    }).catch((error) => {
+      connection = undefined;
+      throw error;
+    });
+  }
+  return connection;
+}
+
+// Run revision checks and writes in the same transaction, including across tabs.
+async function transact<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore, raw: string | null | undefined) => T,
+): Promise<T> {
+  const db = await database();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const store = tx.objectStore(STORE);
+    const request = store.get(GUEST);
+    let result: T;
+    let failure: unknown;
+    request.onsuccess = () => {
+      try {
+        result = run(store, request.result);
+      } catch (error) {
+        failure = error;
+        tx.abort();
+      }
+    };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () =>
+      reject(failure ?? tx.error ?? new Error("Storage transaction aborted"));
+  });
+}
+
+function decode(raw: string | null | undefined) {
+  if (raw == null) return null;
+  try {
+    return parseWorkspace(raw);
+  } catch {
+    throw new LoadFailure(raw);
+  }
+}
+
+let channel: BroadcastChannel | undefined;
+
+function notifyTabs() {
+  channel?.postMessage("changed");
+}
+
 export const repository: WorkspaceRepository = {
   async reset() {
-    localStorage.removeItem(KEY);
+    // A sentinel keeps the retained legacy copy from being imported again.
+    await transact("readwrite", (store, raw) => {
+      // A different tab may already have recovered the workspace.
+      let existing: Workspace | null = null;
+      try {
+        existing = decode(raw);
+      } catch (error) {
+        if (!(error instanceof LoadFailure)) throw error;
+      }
+      if (existing) throw new StorageConflict(existing);
+      store.put(null, GUEST);
+    });
+    notifyTabs();
   },
   async load() {
-    let raw = "";
-    try {
-      raw = localStorage.getItem(KEY) || "";
-      return raw ? parseWorkspace(raw) : null;
-    } catch {
-      throw new LoadFailure(raw || "Browser storage is unavailable.");
-    }
+    return transact("readwrite", (store, raw) => {
+      if (raw !== undefined) return decode(raw);
+      const original = localStorage.getItem(KEY);
+      if (original === null) return null;
+      const migrated = decode(original)!;
+      store.add(JSON.stringify(migrated), GUEST);
+      return migrated;
+    });
   },
   async save(workspace, expectedRevision) {
-    const write = () => {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        let existing: Workspace;
-        try {
-          existing = parseWorkspace(raw);
-        } catch {
-          throw new Error(
-            "Stored data could not be read. Export your current notes before resetting.",
-          );
-        }
-        if (existing.revision !== expectedRevision)
-          throw new StorageConflict(existing);
-      }
-      localStorage.setItem(KEY, JSON.stringify(workspace));
-    };
-    if (navigator.locks)
-      await navigator.locks.request("luma-workspace-write", write);
-    else write();
+    await transact("readwrite", (store, raw) => {
+      const existing = decode(raw);
+      if (existing && existing.revision !== expectedRevision)
+        throw new StorageConflict(existing);
+      if (!existing && expectedRevision !== null)
+        throw new Error("The stored workspace was removed.");
+      store.put(JSON.stringify(workspace), GUEST);
+    });
+    notifyTabs();
   },
   async export(workspace) {
     return JSON.stringify(workspace, null, 2);
   },
   observe(onChange, onError) {
-    const handler = (event: StorageEvent) => {
-      if (event.key !== KEY) return;
-      if (!event.newValue) {
-        onError();
-        return;
-      }
+    let active = true;
+
+    const refresh = async () => {
       try {
-        onChange(parseWorkspace(event.newValue));
+        const workspace = await transact("readonly", (_, raw) => decode(raw));
+        if (active && workspace) onChange(workspace);
       } catch {
-        onError();
+        if (active) onError();
       }
     };
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
+    try {
+      channel = new BroadcastChannel(CHANNEL);
+      channel.onmessage = refresh;
+    } catch {
+      /* Focus refresh and transactional checks still work. */
+    }
+    window.addEventListener("focus", refresh);
+    void refresh();
+    return () => {
+      active = false;
+      channel?.close();
+      channel = undefined;
+      window.removeEventListener("focus", refresh);
+    };
   },
 };
 const equal = (a: unknown, b: unknown) =>
