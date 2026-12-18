@@ -1,3 +1,4 @@
+import { AccountProvider, AccountButton } from "./Account";
 import {ExportDialog} from "./ExportDialog";
 import {buildExport,type ExportScope} from "./export";
 import { HomePage } from "./HomePage";
@@ -2143,6 +2144,7 @@ function App() {
             ) : modal === "settings" ? (
               <>
                 <p className="muted">Your space, your way.</p>
+                <AccountButton />
                 <h4>APPEARANCE</h4>
                 <div className="theme-options">
                   {(
@@ -2190,7 +2192,7 @@ function App() {
                 <h4>YOUR NOTES BELONG TO YOU</h4>
                 <p className="muted">
                   Notes are stored only in this browser, on this site. Clearing
-                  browser data removes them. There’s no account or cloud sync,
+                  browser data removes them. Cloud sync isn’t active,
                   so keep a backup of what matters.
                 </p>
                 <button className="export-library" onClick={()=>startExport({kind:"library"})}>
@@ -2329,4 +2331,4 @@ repository
     if (error instanceof LoadFailure) corrupt = error.raw;
     else storageUnavailable = true;
   })
-  .finally(() => createRoot(document.getElementById("root")!).render(<Site />));
+  .finally(() => createRoot(document.getElementById("root")!).render(<AccountProvider><Site /></AccountProvider>));

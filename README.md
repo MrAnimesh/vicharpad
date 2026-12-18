@@ -24,7 +24,7 @@ npm run build
 
 ## Publish on GitHub Pages
 
-Create a public GitHub repository, push this project to its `main` branch, and select **Settings → Pages → Source → GitHub Actions**. The included workflow checks and builds the app, then publishes `dist/`. Relative assets and hash navigation support both repository subpaths and custom domains. No secrets, backend, or API keys are needed.
+Create a public GitHub repository, push this project to its `main` branch, and select **Settings → Pages → Source → GitHub Actions**. The included workflow checks and builds the app, then publishes `dist/`. Relative assets and hash navigation support both repository subpaths and custom domains. The default guest build needs no secrets, backend, or API keys.
 
 ## Your data
 
@@ -40,4 +40,57 @@ The app works without network calls after loading, but offline reload/install su
 
 Use Inbox and folders to organize notes, including bulk moves and drag-and-drop. Deleting a folder returns its notes to Inbox. Continue lists recently opened notes without changing their edit dates. Search spans the library, including archived notes, with filters for folder, dates, links, unfinished tasks, and trash.
 
-Workspace changes and pending note and folder revisions are saved together in IndexedDB. Unsent edits are combined per note or folder. No data is uploaded. See [Drive storage design](DRIVE-SCHEMA.md) for the local queue and future Drive integration.
+Workspace changes and pending note and folder revisions are saved together in IndexedDB. Unsent edits are combined per note or folder. Notes are never sent to the account API. See [Drive storage design](DRIVE-SCHEMA.md) for the local queue and future Drive integration.
+
+
+## Optional Google accounts (FastAPI)
+
+The application lives in `backend/app/`. Its entry point is `main.py`.
+HTTP handlers live in `routes/`, shared dependencies in `dependencies.py`,
+configuration in `core/`, Google integration in `services/`, API contracts in
+`schemas/`, and SQLite access in `db/`. Backend tests live in `backend/tests/`.
+
+The static build stays guest-only. For account support, use Python 3.11+ with a
+persistent SQLite volume. Run from the repo root.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+Create a Web application OAuth client in Google Cloud. Enable the Drive API,
+configure the consent screen and test users, and register
+`http://localhost:5173` as the authorized JavaScript origin. Use the same
+origin for the Google Identity Services popup code exchange. Set
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the **backend environment**
+using a secret manager or shell. Never prefix either setting with VITE_.
+The API returns only the public client ID to the browser.
+
+```sh
+PAGEKIND_ORIGIN=http://localhost:5173 .venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+Start the frontend in a second terminal with
+`VITE_ACCOUNTS=true npm run dev -- --port 5173 --strictPort` and browse to
+`http://localhost:5173`. Vite proxies /api/ to FastAPI.
+For production, build with `VITE_ACCOUNTS=true npm run build`, serve dist
+over HTTPS, reverse proxy /api/ on that same origin to FastAPI, update
+the Google origin and PAGEKIND_ORIGIN, and set PAGEKIND_DB to a persistent,
+private path outside the static site (default `~/.pagekind/accounts.sqlite3`). GitHub Pages alone cannot run FastAPI.
+
+First sign-in creates a Free account. Google subject ID, email, name, creation
+time, plan and hashed 30-day session identifiers are stored in SQLite. Plan
+changes are server-controlled. No billing or paid feature gates are active.
+All local notes remain part of the browser's guest workspace, including after
+sign-out. Use separate browser profiles on shared devices.
+
+Drive authorization is separate and checks the same Google subject and
+`drive.file` permission. Access lasts until token expiry, sign-out,
+disconnect or reload. Disconnect clears local access. To revoke the Google
+grant, remove Pagekind from your Google account connections. No refresh token
+is retained and no files are uploaded. Test with a real Google account before
+launch by declining consent, reconnecting, switching accounts, and signing out.
+
+Run API tests with `.venv/bin/python -m pip install httpx==0.29.0` then
+`.venv/bin/python -m unittest discover -s backend/tests -t .`. Run the simulated
+account flow with `VITE_ACCOUNTS=true npm run test:e2e -- tests/accounts.spec.ts`.

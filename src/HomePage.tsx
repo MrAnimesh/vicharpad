@@ -1,3 +1,4 @@
+import { AccountButton } from "./Account";
 import { ArrowUpRight, ArrowRight, Feather, Folder, Link2, BookOpen, Search, Sparkles, Check, ShieldCheck } from "lucide-react";
 import "./home.css";
 
@@ -5,7 +6,7 @@ export function HomePage() {
   return <div className="home">
     <nav className="home-nav" aria-label="Main navigation">
       <a className="home-brand" href="#"><Feather size={25} /> pagekind<span>A SPACE TO THINK</span></a>
-      <div><a className="home-nav-detail" href="#possibilities">Why Pagekind</a><a className="home-nav-detail" href="#features">What’s inside</a><a className="home-nav-cta" href="#editor">Open editor <ArrowUpRight size={16} /></a></div>
+      <div><a className="home-nav-detail" href="#possibilities">Why Pagekind</a><a className="home-nav-detail" href="#features">What’s inside</a><AccountButton /><a className="home-nav-cta" href="#editor">Open editor <ArrowUpRight size={16} /></a></div>
     </nav>
     <main>
       <section className="home-hero">
@@ -14,7 +15,7 @@ export function HomePage() {
           <h1>Little thoughts.<br />Big possibilities.<br /><em>A space for both.</em></h1>
           <p>Catch the idea before it disappears. Give it a little structure. See where it takes you.</p>
           <a className="home-primary" href="#editor">Start writing <ArrowRight size={19} /></a>
-          <span className="home-caption">No signup. No setup. Just your next thought.</span>
+          <span className="home-caption">No signup required. Just your next thought.</span>
           <div className="home-hero-foot"><span>01 / CAPTURE</span><span>02 / CONNECT</span><span>03 / CREATE</span></div>
         </div>
         <div className="home-preview" aria-label="Illustrative preview of a Pagekind note">

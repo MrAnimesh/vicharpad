@@ -5,3 +5,9 @@ test-results
 playwright-report
 
 *.tsbuildinfo
+
+.venv/
+__pycache__/
+*.sqlite3*
+.env
+.env.*

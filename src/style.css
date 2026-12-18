@@ -2480,3 +2480,16 @@ select:focus-visible {
 .export-dialog input { accent-color: var(--accent); width: 16px; height: 16px; }
 .export-summary { padding: 14px; background: var(--accent-bg); border-radius: 8px; font-size: 13px; margin: 18px 0 12px; }
 .export-actions { display: flex; gap: 14px; justify-content: flex-end; margin-top: 22px; font-size: 14px; }
+
+.account-dialog { color: var(--text); max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
+.account-dialog::backdrop { background: var(--overlay); }
+.account-dialog .muted { line-height: 1.65; }
+.account-dialog .guest-action { margin: 10px 0; font-size: 13px; padding: 10px; }
+.account-trigger { font-size: 13px; color: var(--accent); padding: 8px 0; }
+@media (max-width: 520px) {
+  .home .home-nav { padding: 16px 12px; gap: 6px; }
+  .home .home-nav > div { gap: 10px; }
+  .home .home-nav-cta { padding: 9px; gap: 4px; }
+  .home .home-brand { font-size: 22px; }
+  .home .account-trigger svg { display: none; }
+}
