@@ -40,4 +40,4 @@ The app works without network calls after loading, but offline reload/install su
 
 Use Inbox and folders to organize notes, including bulk moves and drag-and-drop. Deleting a folder returns its notes to Inbox. Continue lists recently opened notes without changing their edit dates. Search spans the library, including archived notes, with filters for folder, dates, links, unfinished tasks, and trash.
 
-Storage goes through an asynchronous repository interface to leave room for a future Google Drive integration; Drive sync and sign-in are not implemented.
+Workspace changes and pending note and folder revisions are saved together in IndexedDB. Unsent edits are combined per note or folder. No data is uploaded. See [Drive storage design](DRIVE-SCHEMA.md) for the local queue and future Drive integration.

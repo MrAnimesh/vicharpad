@@ -1,6 +1,26 @@
 # Pagekind Drive storage v1
 
-Proposed design for personal sync. The editor still uses localStorage today.
+The local revision queue is implemented. Google authorization, Drive transport
+and cross-device reconciliation remain proposed. No guest data is uploaded.
+
+## Phase 2 local behavior
+
+IndexedDB database `pagekind` version 2 retains the Phase 1 workspace snapshot.
+The first load seeds one draft per note and folder in the guest partition,
+including for legacy localStorage imports. The sync store holds the stable
+workspace and device IDs. The heads store tracks the latest revision per
+entity. The outbox stores pending payloads. Acknowledged revision metadata
+lives in revisions. Drafts coalesce until the first upload attempt. Merely
+opening notes or changing local preferences creates no revisions.
+
+For a future authorized uploader, `uploadQueue.claim(fileId)` reserves an
+eligible revision for two minutes. Always use the returned fileId, including
+when it differs from the proposed ID on retry. Call `finish(upload, true)`
+only after verified success. A failed attempt uses `finish(upload, false)`
+and retries after 1 second, doubling up to 5 minutes. Expired leases can be
+reclaimed. Stale completions cannot acknowledge another attempt. No scheduler
+runs until a transport is connected. Guest data must be explicitly linked to
+the intended account before using this queue with a remote service.
 
 ## What lives in Drive
 

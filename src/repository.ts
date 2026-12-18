@@ -1,4 +1,12 @@
 import {
+  partition as GUEST,
+  stageChanges,
+  syncStores,
+  claimUpload,
+  finishUpload,
+  type Upload,
+} from "./revisions";
+import {
   KEY,
   empty,
   parseWorkspace,
@@ -28,15 +36,19 @@ export interface WorkspaceRepository {
   ): () => void;
 }
 const STORE = "workspaces";
-const GUEST = "guest";
 const CHANNEL = "pagekind.workspace";
 let connection: Promise<IDBDatabase> | undefined;
 
 function database() {
   if (!connection) {
     connection = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("pagekind", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+      const request = indexedDB.open("pagekind", 2);
+      request.onupgradeneeded = () => {
+        for (const name of [STORE, ...syncStores]) {
+          if (!request.result.objectStoreNames.contains(name))
+            request.result.createObjectStore(name);
+        }
+      };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
@@ -64,7 +76,10 @@ async function transact<T>(
 ): Promise<T> {
   const db = await database();
   return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
+    const tx = db.transaction(
+      mode === "readwrite" ? [STORE, ...syncStores] : STORE,
+      mode,
+    );
     const store = tx.objectStore(STORE);
     const request = store.get(GUEST);
     let result: T;
@@ -82,6 +97,35 @@ async function transact<T>(
       reject(failure ?? tx.error ?? new Error("Storage transaction aborted"));
   });
 }
+
+async function queueWrite<T>(
+  run: (tx: IDBTransaction, done: (value: T) => void) => void,
+): Promise<T> {
+  const db = await database();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(syncStores, "readwrite");
+    let result: T;
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () =>
+      reject(tx.error ?? new Error("Queue transaction aborted"));
+    run(tx, (value) => {
+      result = value;
+    });
+  });
+}
+
+export const uploadQueue = {
+  claim(fileId: string, now = Date.now()) {
+    return queueWrite<Upload | null>((tx, done) =>
+      claimUpload(tx, fileId, now, done),
+    );
+  },
+  finish(upload: Upload, success: boolean, now = Date.now()) {
+    return queueWrite<boolean>((tx, done) =>
+      finishUpload(tx, upload, success, now, done),
+    );
+  },
+};
 
 function decode(raw: string | null | undefined) {
   if (raw == null) return null;
@@ -110,16 +154,27 @@ export const repository: WorkspaceRepository = {
         if (!(error instanceof LoadFailure)) throw error;
       }
       if (existing) throw new StorageConflict(existing);
+      for (const name of syncStores) {
+        const target = store.transaction.objectStore(name);
+        target.delete(
+          name === "sync" ? GUEST : IDBKeyRange.bound([GUEST], [GUEST, []]),
+        );
+      }
       store.put(null, GUEST);
     });
     notifyTabs();
   },
   async load() {
     return transact("readwrite", (store, raw) => {
-      if (raw !== undefined) return decode(raw);
+      if (raw !== undefined) {
+        const workspace = decode(raw);
+        if (workspace) stageChanges(store.transaction, null, workspace, true);
+        return workspace;
+      }
       const original = localStorage.getItem(KEY);
       if (original === null) return null;
       const migrated = decode(original)!;
+      stageChanges(store.transaction, null, migrated, true);
       store.add(JSON.stringify(migrated), GUEST);
       return migrated;
     });
@@ -131,6 +186,7 @@ export const repository: WorkspaceRepository = {
         throw new StorageConflict(existing);
       if (!existing && expectedRevision !== null)
         throw new Error("The stored workspace was removed.");
+      stageChanges(store.transaction, existing, workspace);
       store.put(JSON.stringify(workspace), GUEST);
     });
     notifyTabs();
