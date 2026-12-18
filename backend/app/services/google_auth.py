@@ -6,7 +6,7 @@ from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
 
 from ..core.config import Settings
-from ..schemas.accounts import DriveAccess
+from ..schemas.accounts import DriveAccess, workspace_id
 
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 
@@ -43,4 +43,4 @@ def drive_access(code: str, settings: Settings, subject: str) -> DriveAccess:
         raise HTTPException(403, "Choose the same Google account you used for Pagekind.")
     if DRIVE_SCOPE not in tokens.get("scope", "").split():
         raise HTTPException(403, "Drive permission was not granted.")
-    return DriveAccess(token=tokens["access_token"], expiresIn=tokens["expires_in"])
+    return DriveAccess(workspaceId=workspace_id(subject), token=tokens["access_token"], expiresIn=tokens["expires_in"])

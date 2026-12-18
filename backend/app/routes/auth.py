@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Response
 
 from ..dependencies import AccountStore, Config, SessionToken
-from ..schemas.accounts import Grant, PublicUser, Session
+from ..schemas.accounts import Grant, PublicUser, Session, workspace_id
 from ..services import google_auth
 
 router = APIRouter(tags=["Accounts"])
@@ -13,7 +13,7 @@ def current(settings: Config, accounts: AccountStore, token: SessionToken) -> Se
     if not settings.enabled:
         return Session(clientId=None, user=None)
     row = accounts.current(token)
-    return Session(clientId=settings.client_id, user=PublicUser(**dict(row)) if row else None)
+    return Session(clientId=settings.client_id, user=PublicUser(workspaceId=workspace_id(row["sub"]), **dict(row)) if row else None)
 
 
 @router.post("/sign-in")
@@ -27,7 +27,7 @@ def sign_in(
         settings.cookie, new_token, max_age=settings.session_ttl,
         httponly=True, secure=settings.secure, samesite="lax",
     )
-    return PublicUser(**dict(row))
+    return PublicUser(workspaceId=workspace_id(row["sub"]), **dict(row))
 
 
 @router.post("/sign-out")

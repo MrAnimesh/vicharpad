@@ -56,7 +56,7 @@ export function HomePage() {
           })}
         </div>
       </section>
-      <section className="home-storage"><ShieldCheck size={28} /><div><h3>Your notes stay in this browser.</h3><p>No account required. Notes are saved locally on this device; cloud sync isn’t available yet. Clearing browser data can erase them, so export a backup regularly. You can import it again whenever you need.</p></div><span>LOCAL FIRST<br />YOURS TO KEEP</span></section>
+      <section className="home-storage"><ShieldCheck size={28} /><div><h3>Your notes stay in this browser.</h3><p>No account required. Guest notes stay local. Signed-in users can optionally sync their account workspace to Google Drive. Clearing browser data can erase them, so export a backup regularly. You can import it again whenever you need.</p></div><span>LOCAL FIRST<br />YOURS TO KEEP</span></section>
       <section className="home-final"><span className="home-kicker">A BLANK PAGE. A FRESH POSSIBILITY.</span><h2>Give your next thought<br /><em>a little room.</em></h2><a className="home-primary" href="#editor">Open the editor <ArrowRight size={18} /></a><p>Start small. See what grows.</p></section>
     </main>
     <footer className="home-footer"><span className="home-brand"><Feather size={19} /> pagekind</span><span>A little space for your next big thought.</span><span>PUBLIC BETA · MADE FOR THINKING</span></footer>

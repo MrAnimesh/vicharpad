@@ -28,7 +28,7 @@ Create a public GitHub repository, push this project to its `main` branch, and s
 
 ## Your data
 
-Pagekind stores the workspace in IndexedDB (database `pagekind`, store `workspaces`, key `guest`). Settings provides JSON export, and “Bring your notes” previews text, Markdown, pasted text, and Pagekind JSON imports. Exact duplicates are deselected by default; selected imports add copies and remap internal links without replacing existing notes or appearance preferences. On first use, Pagekind validates and imports a version 1 or 2 workspace from `localStorage` key `luma.workspace.v1`. The old copy remains unchanged for recovery and does not receive later edits. Close tabs running the older app before migrating. Small interface preferences and reading positions remain in localStorage. Keep backups: clearing browser storage removes notes. Different browsers, devices, and site origins have separate workspaces. Local notes are not encrypted. There is no cloud sync, analytics, or AI processing.
+Pagekind stores the workspace in IndexedDB (database `pagekind`, store `workspaces`, key `guest`). Settings provides JSON export, and “Bring your notes” previews text, Markdown, pasted text, and Pagekind JSON imports. Exact duplicates are deselected by default; selected imports add copies and remap internal links without replacing existing notes or appearance preferences. On first use, Pagekind validates and imports a version 1 or 2 workspace from `localStorage` key `luma.workspace.v1`. The old copy remains unchanged for recovery and does not receive later edits. Close tabs running the older app before migrating. Small interface preferences and reading positions remain in localStorage. Keep backups: clearing browser storage removes notes. Different browsers, devices, and site origins have separate workspaces. Local notes are not encrypted. Guests have no cloud sync. There is no analytics or AI processing.
 
 Selecting text exposes “Shape this thought”: convert paragraphs to tasks, copy a selection into a linked note, or create a decision template. Extraction retains original text. Editor undo removes the inserted link; the created note remains independently recoverable in the library.
 
@@ -40,7 +40,7 @@ The app works without network calls after loading, but offline reload/install su
 
 Use Inbox and folders to organize notes, including bulk moves and drag-and-drop. Deleting a folder returns its notes to Inbox. Continue lists recently opened notes without changing their edit dates. Search spans the library, including archived notes, with filters for folder, dates, links, unfinished tasks, and trash.
 
-Workspace changes and pending note and folder revisions are saved together in IndexedDB. Unsent edits are combined per note or folder. Notes are never sent to the account API. See [Drive storage design](DRIVE-SCHEMA.md) for the local queue and future Drive integration.
+Workspace changes and pending note and folder revisions are saved together in IndexedDB. Unsent edits are combined per note or folder. Notes are never sent to the account API. See [Drive storage design](DRIVE-SCHEMA.md) for the local queue and optional Drive integration.
 
 
 ## Optional Google accounts (FastAPI)
@@ -81,15 +81,26 @@ private path outside the static site (default `~/.pagekind/accounts.sqlite3`). G
 First sign-in creates a Free account. Google subject ID, email, name, creation
 time, plan and hashed 30-day session identifiers are stored in SQLite. Plan
 changes are server-controlled. No billing or paid feature gates are active.
-All local notes remain part of the browser's guest workspace, including after
-sign-out. Use separate browser profiles on shared devices.
+An account has its own IndexedDB database. At first sign-in on a device,
+Bring my notes copies guest notes (including archived notes, excluding Trash)
+and folders. Start fresh skips copying. Signing out returns to the original
+guest workspace. Local account caches remain on disk. Use separate browser
+profiles on shared computers.
 
-Drive authorization is separate and checks the same Google subject and
-`drive.file` permission. Access lasts until token expiry, sign-out,
-disconnect or reload. Disconnect clears local access. To revoke the Google
-grant, remove Pagekind from your Google account connections. No refresh token
-is retained and no files are uploaded. Test with a real Google account before
-launch by declining consent, reconnecting, switching accounts, and signing out.
+In Settings → Account, Connect Google Drive authorizes `drive.file` for the
+signed-in Google subject. Connecting starts two-way sync of the account
+workspace, including archived and trashed notes. The browser creates a private
+Pagekind folder, workspace.json and monthly revision folders. Do not share or
+edit these files. Past versions remain readable even after in-app deletion.
+Reconnection is required after reload, token expiration or disconnect.
+Disconnect stops transfers and clears the in-memory token. To revoke the
+grant, remove Pagekind from Google account connections.
+
+Test with disposable notes in two browser profiles before rollout. Connect
+the same account, edit a note in one, then use Sync now in the other.
+Verify guest isolation on sign-out and reconnect after an offline edit.
+Divergent edits pause incoming changes for review. An interactive conflict
+resolver and history cleanup are pending.
 
 Run API tests with `.venv/bin/python -m pip install httpx==0.29.0` then
 `.venv/bin/python -m unittest discover -s backend/tests -t .`. Run the simulated

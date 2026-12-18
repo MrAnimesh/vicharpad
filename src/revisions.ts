@@ -66,6 +66,7 @@ export function stageChanges(
   before: Workspace | null,
   after: Workspace,
   bootstrap = false,
+  workspaceId?: string,
 ) {
   const sync = tx.objectStore("sync");
   const read = sync.get(partition);
@@ -74,7 +75,7 @@ export function stageChanges(
     if (identity && bootstrap) return;
     if (!identity) {
       identity = {
-        workspaceId: crypto.randomUUID(),
+        workspaceId: workspaceId ?? crypto.randomUUID(),
         deviceId: crypto.randomUUID(),
       };
       sync.add(identity, partition);
@@ -120,7 +121,7 @@ export type Upload = {
   attempts: number;
 };
 
-// A future authorized transport supplies a preallocated Drive ID. No network I/O here.
+// The authorized transport supplies a preallocated Drive ID. No network I/O here.
 export function claimUpload(
   tx: IDBTransaction,
   fileId: string,

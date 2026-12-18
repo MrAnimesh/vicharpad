@@ -1,7 +1,12 @@
 # Pagekind Drive storage v1
 
-The local revision queue is implemented. Google authorization, Drive transport
-and cross-device reconciliation remain proposed. No guest data is uploaded.
+The Phase 4 pilot uses an account-specific IndexedDB database and a stable
+workspace ID derived from the verified Google subject. Only the account queue
+can be uploaded, following separate Drive consent. The client scans paginated
+file metadata and retrieves unfamiliar revisions, then applies linear changes
+in a single transaction. The change-feed cursor, interactive resolution,
+retention policy and physical deletion below are future work. Local Markdown
+exports are downloads and are not uploaded.
 
 ## Phase 2 local behavior
 
@@ -13,14 +18,12 @@ entity. The outbox stores pending payloads. Acknowledged revision metadata
 lives in revisions. Drafts coalesce until the first upload attempt. Merely
 opening notes or changing local preferences creates no revisions.
 
-For a future authorized uploader, `uploadQueue.claim(fileId)` reserves an
+For the authorized uploader, `uploadQueue.claim(fileId)` reserves an
 eligible revision for two minutes. Always use the returned fileId, including
 when it differs from the proposed ID on retry. Call `finish(upload, true)`
 only after verified success. A failed attempt uses `finish(upload, false)`
 and retries after 1 second, doubling up to 5 minutes. Expired leases can be
-reclaimed. Stale completions cannot acknowledge another attempt. No scheduler
-runs until a transport is connected. Guest data must be explicitly linked to
-the intended account before using this queue with a remote service.
+reclaimed. Stale completions cannot acknowledge another attempt. Only the connected account runs a scheduler. Guest notes can be copied on first sign-in.
 
 ## What lives in Drive
 

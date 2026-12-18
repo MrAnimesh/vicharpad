@@ -10,6 +10,7 @@ from ..app.core.config import Settings
 from ..app.db.accounts import Accounts
 from ..app.services.google_auth import DRIVE_SCOPE
 from ..app.main import create_app
+from ..app.schemas.accounts import workspace_id
 
 
 class AccountsTest(unittest.TestCase):
@@ -45,7 +46,7 @@ class AccountsTest(unittest.TestCase):
     def test_signup_return_and_logout(self):
         self.assertIsNone(self.client.get("/api/session").json()["user"])
         signed = self.post("sign-in")
-        self.assertEqual(signed.json(), {"plan": "free", "name": "One", "email": "one@example.com"})
+        self.assertEqual(signed.json(), {"workspaceId": workspace_id("abc"), "plan": "free", "name": "One", "email": "one@example.com"})
         self.assertIn("HttpOnly", signed.headers["set-cookie"])
         self.assertEqual(self.verify.call_args.args[2], "client")
         old_cookie = self.client.cookies.get(self.settings.cookie)
@@ -70,7 +71,7 @@ class AccountsTest(unittest.TestCase):
         self.claims["sub"] = "wrong"
         self.assertEqual(self.post("drive").status_code, 403)
         self.claims["sub"] = "abc"
-        self.assertEqual(self.post("drive").json(), {"token": "access", "expiresIn": 3600})
+        self.assertEqual(self.post("drive").json(), {"workspaceId": workspace_id("abc"), "token": "access", "expiresIn": 3600})
         self.assertNotIn("access", self.client.get("/api/session").text)
 
     def test_origin_invalid_token_and_expiry(self):

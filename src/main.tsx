@@ -1,4 +1,4 @@
-import { AccountProvider, AccountButton } from "./Account";
+import { AccountProvider, AccountButton, useWorkspace, workspaceGuard } from "./Account";
 import {ExportDialog} from "./ExportDialog";
 import {buildExport,type ExportScope} from "./export";
 import { HomePage } from "./HomePage";
@@ -104,7 +104,6 @@ import { DialogFrame } from "./DialogFrame";
 import { importSelection } from "./importing";
 import { searchNotes, words } from "./library";
 import {
-  repository,
   LoadFailure,
   StorageConflict,
   reconcile,
@@ -122,11 +121,24 @@ const TitledLink = Link.extend({
     };
   },
 });
-let initial = empty();
-let corrupt: string | null = null;
-let storageUnavailable = false;
-let initialLoaded = false;
-function App() {
+type Loaded = {initial:Workspace; initialLoaded:boolean; corrupt:string|null; storageUnavailable:boolean};
+function WorkspaceEditor(){
+  const {storage}=useWorkspace();
+  const [loaded,setLoaded]=useState<Loaded|null>(null);
+  useEffect(()=>{
+    let active=true;
+    storage.repository.load().then(w=>{
+      if(active)setLoaded({initial:w??empty(),initialLoaded:!!w,corrupt:null,storageUnavailable:false});
+    }).catch(error=>{
+      if(active)setLoaded({initial:empty(),initialLoaded:false,corrupt:error instanceof LoadFailure?error.raw:null,storageUnavailable:!(error instanceof LoadFailure)});
+    });
+    return ()=>{active=false};
+  },[storage]);
+  return loaded?<App {...loaded}/>:null;
+}
+function App({initial,initialLoaded,corrupt,storageUnavailable}:Loaded) {
+  const {storage,status:driveStatus}=useWorkspace();
+  const repository=storage.repository;
   const [ws, setWs] = useState(initial);
   const ref = useRef(ws);
   const dirty = useRef(false);
@@ -247,6 +259,14 @@ function App() {
       if (succeeded && dirty.current && !blocked.current) void save();
     }
   }
+  useEffect(()=>{
+    workspaceGuard.flush=async()=>{
+      while(saving.current)await new Promise(resolve=>setTimeout(resolve,10));
+      await save();
+      return !dirty.current;
+    };
+    return ()=>{delete workspaceGuard.flush};
+  },[]);
   function changeNote(patch: Partial<Note>) {
     const id = activeRef.current;
     if (!id) {
@@ -1074,7 +1094,7 @@ function App() {
             {iconButton(Settings, "Settings", () => setModal("settings"))}
           </div>
           <div className="local-indicator">
-            <span /> Yours. On this device.
+            <span /> {driveStatus.length > 32 ? "Review Drive sync in Account" : driveStatus || "Yours. On this device."}
           </div>
         </aside>
       )}
@@ -1109,7 +1129,9 @@ function App() {
               }
             >
               <span />
-              {status}
+              {status === "Saved on this device" && driveStatus
+                ? driveStatus.length > 32 ? "Review Drive sync" : driveStatus
+                : status}
             </span>
             <button
               className={"focus-button " + (focus ? "active" : "")}
@@ -1195,7 +1217,9 @@ function App() {
                           onClick={() => {
                             if (
                               confirm(
-                                "Permanently delete this note? This cannot be undone.",
+                                storage.workspaceId
+                                  ? "Remove this note from Pagekind? Earlier synced versions will remain in Google Drive."
+                                  : "Permanently delete this note? This cannot be undone.",
                               )
                             ) {
                               update((w) => ({
@@ -1206,7 +1230,7 @@ function App() {
                             }
                           }}
                         >
-                          Delete permanently
+                          {storage.workspaceId ? "Remove from Pagekind" : "Delete permanently"}
                         </button>
                       )}
                     </>
@@ -2191,9 +2215,7 @@ function App() {
                 </label>
                 <h4>YOUR NOTES BELONG TO YOU</h4>
                 <p className="muted">
-                  Notes are stored only in this browser, on this site. Clearing
-                  browser data removes them. Cloud sync isn’t active,
-                  so keep a backup of what matters.
+                  Clearing browser data removes local notes. Connect Drive to sync an account workspace, and keep a backup of what matters.
                 </p>
                 <button className="export-library" onClick={()=>startExport({kind:"library"})}>
                   <Download size={16}/> Export library as Markdown
@@ -2306,6 +2328,7 @@ function App() {
   );
 }
 function Site() {
+  const {storage}=useWorkspace();
   const isEditor = () => location.hash === "#editor" || location.hash.startsWith("#note/");
   const [editing, setEditing] = useState(isEditor);
   const [editorOpened, setEditorOpened] = useState(isEditor);
@@ -2315,20 +2338,8 @@ function Site() {
     return () => window.removeEventListener("hashchange", route);
   }, []);
   return <>
-    {editorOpened && <div style={{ display: editing ? "contents" : "none" }}><App /></div>}
+    {editorOpened && <div style={{ display: editing ? "contents" : "none" }}><WorkspaceEditor key={storage.workspaceId??"guest"}/></div>}
     {!editing && <HomePage />}
   </>;
 }
-repository
-  .load()
-  .then((workspace) => {
-    if (workspace) {
-      initial = workspace;
-      initialLoaded = true;
-    }
-  })
-  .catch((error) => {
-    if (error instanceof LoadFailure) corrupt = error.raw;
-    else storageUnavailable = true;
-  })
-  .finally(() => createRoot(document.getElementById("root")!).render(<AccountProvider><Site /></AccountProvider>));
+createRoot(document.getElementById("root")!).render(<AccountProvider><Site /></AccountProvider>);
